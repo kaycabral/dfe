@@ -1,0 +1,32 @@
+/**
+ * Brazilian electronic fiscal documents (DF-e) for TypeScript.
+ *
+ * Builds, signs and transmits NFC-e (model 65) with no native dependencies,
+ * running on Deno, Supabase Edge Functions and other WebCrypto runtimes.
+ *
+ * @module
+ */
+
+export { buildAccessKey, checkDigit, isValidAccessKey } from "./src/access-key.ts";
+export {
+  assertValidAt,
+  type Certificate,
+  CertificateError,
+  loadCertificate,
+} from "./src/certificate.ts";
+export { ICP_BRASIL_ROOT_V10, SEFAZ_CA_CERTIFICATES } from "./src/ca.ts";
+export { createDenoFetch } from "./src/deno.ts";
+export { type State, type StateConfig, STATES } from "./src/states.ts";
+export { type Fetch, SefazHttpError } from "./src/transport.ts";
+export { buildConsumerInvoice, type BuildOptions, type BuiltInvoice } from "./src/nfce/build.ts";
+export {
+  type AuthorizationResult,
+  type CancellationResult,
+  NfceClient,
+  type NfceClientOptions,
+  type ProtocolQueryResult,
+  type SefazStatus,
+} from "./src/nfce/client.ts";
+export { renderDanfe } from "./src/nfce/danfe.ts";
+export { qrCodeUrl, type QrCodeVersion } from "./src/nfce/qrcode.ts";
+export type * from "./src/nfce/types.ts";

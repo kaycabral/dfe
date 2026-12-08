@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno task check
+
+  schema:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: sudo apt-get update && sudo apt-get install -y libxml2-utils xmlsec1
+      - run: mkdir out && deno run --allow-read --allow-write scripts/sample.ts out
+      - name: Validate against the official schema
+        run: xmllint --noout --schema schemas/nfe_v4.00.xsd out/*.xml
+      - name: Verify signatures
+        run: for f in out/*.xml; do xmlsec1 --verify --id-attr:Id infNFe --insecure "$f"; done
