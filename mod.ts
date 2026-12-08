@@ -14,6 +14,12 @@ export {
   CertificateError,
   loadCertificate,
 } from "./src/certificate.ts";
+export {
+  createFakeSefaz,
+  createTestCertificate,
+  type FakeRejection,
+  type FakeSefazOptions,
+} from "./src/fake.ts";
 export { ICP_BRASIL_ROOT_V10, SEFAZ_CA_CERTIFICATES } from "./src/ca.ts";
 export { createDenoFetch } from "./src/deno.ts";
 export { type State, type StateConfig, STATES } from "./src/states.ts";
