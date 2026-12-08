@@ -4,7 +4,12 @@ import { signElement } from "../signature.ts";
 import { type StateConfig, stateConfig } from "../states.ts";
 import { callSoap, type Fetch } from "../transport.ts";
 import { blocksOf, el, serialize, textOf } from "../xml.ts";
-import { buildConsumerInvoice, type BuildOptions, NFE_NAMESPACE } from "./build.ts";
+import {
+  buildConsumerInvoice,
+  type BuildOptions,
+  type BuiltInvoice,
+  NFE_NAMESPACE,
+} from "./build.ts";
 import type { ConsumerInvoice, Environment } from "./types.ts";
 
 export interface SefazStatus {
@@ -48,9 +53,13 @@ export interface CancellationResult {
 }
 
 export interface ProtocolQueryResult {
+  /** `cStat`: 100/150 authorized, 101/135/155 cancelled, 217 not found. */
   readonly code: number;
   readonly message: string;
   readonly protocol?: string;
+  readonly authorizedAt?: string;
+  /** Raw `<protNFe>`, to rebuild the `nfeProc` with `attachProtocol`. */
+  readonly protocolXml?: string;
 }
 
 export interface NfceClientOptions extends Omit<BuildOptions, "certificate"> {
@@ -112,7 +121,16 @@ export class NfceClient {
 
   /** Builds, signs and sends an invoice synchronously (`indSinc=1`). */
   async authorize(invoice: ConsumerInvoice): Promise<AuthorizationResult> {
-    const built = await buildConsumerInvoice(invoice, this.#options);
+    return await this.send(await this.build(invoice));
+  }
+
+  /** Builds and signs without sending, so the caller can persist the attempt first. */
+  async build(invoice: ConsumerInvoice): Promise<BuiltInvoice> {
+    return await buildConsumerInvoice(invoice, this.#options);
+  }
+
+  /** Sends a built invoice synchronously (`indSinc=1`). */
+  async send(built: BuiltInvoice): Promise<AuthorizationResult> {
     const payload = `<enviNFe xmlns="${NFE_NAMESPACE}" versao="4.00">` +
       `<idLote>${batchId()}</idLote><indSinc>1</indSinc>${built.xml}</enviNFe>`;
     const response = await callSoap(
@@ -137,9 +155,7 @@ export class NfceClient {
         accessKey: built.accessKey,
         protocol: textOf(protocol, "nProt") ?? "",
         authorizedAt: textOf(protocol, "dhRecbto") ?? "",
-        xml: `<nfeProc xmlns="${NFE_NAMESPACE}" versao="4.00">${built.xml}${
-          withNamespace(protocol)
-        }</nfeProc>`,
+        xml: attachProtocol(built.xml, protocol),
         qrCodeUrl: built.qrCodeUrl,
         lookupUrl: built.lookupUrl,
         totalCents: built.totalCents,
@@ -170,10 +186,14 @@ export class NfceClient {
       payload,
       this.#options.timeoutMs,
     );
+    const protocolXml = blocksOf(response, "protNFe")[0];
+    const source = protocolXml ?? response;
     return {
-      code: Number(textOf(response, "cStat")),
-      message: textOf(response, "xMotivo") ?? "",
-      protocol: textOf(response, "nProt"),
+      code: Number(textOf(source, "cStat")),
+      message: textOf(source, "xMotivo") ?? "",
+      protocol: protocolXml && textOf(protocolXml, "nProt"),
+      authorizedAt: protocolXml && textOf(protocolXml, "dhRecbto"),
+      protocolXml,
     };
   }
 
@@ -235,6 +255,21 @@ export class NfceClient {
       }${withNamespace(result)}</procEventoNFe>`,
     };
   }
+}
+
+/**
+ * Wraps a signed `<NFe>` and its `<protNFe>` into the `nfeProc` file that must
+ * be kept, e.g. after recovering a lost answer with `NfceClient.query`.
+ */
+export function attachProtocol(nfeXml: string, protocolXml: string): string {
+  return `<nfeProc xmlns="${NFE_NAMESPACE}" versao="4.00">${nfeXml}${
+    withNamespace(protocolXml)
+  }</nfeProc>`;
+}
+
+/** Codes that mean the invoice is authorized. */
+export function isAuthorizedCode(code: number): boolean {
+  return AUTHORIZED.has(code);
 }
 
 /** 15-digit batch id; uniqueness per issuer is enough. */

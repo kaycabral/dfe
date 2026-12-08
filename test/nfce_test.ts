@@ -3,7 +3,7 @@ import { assert, assertEquals, assertMatch, assertRejects } from "@std/assert";
 import forge from "node-forge";
 import { isValidAccessKey } from "../src/access-key.ts";
 import { buildConsumerInvoice, NFE_NAMESPACE } from "../src/nfce/build.ts";
-import { NfceClient } from "../src/nfce/client.ts";
+import { attachProtocol, isAuthorizedCode, NfceClient } from "../src/nfce/client.ts";
 import { renderDanfe } from "../src/nfce/danfe.ts";
 import { base64, sha1, utf8 } from "../src/signature.ts";
 import type { Fetch } from "../src/transport.ts";
@@ -128,6 +128,20 @@ Deno.test("client: authorization returns nfeProc", async () => {
   assertEquals(result.protocol, "113260000000001");
   assertMatch(result.xml, /^<nfeProc [^>]+><NFe [\s\S]+<\/NFe><protNFe[\s\S]+<\/nfeProc>$/);
   assertMatch(await sefaz.requests[0].text(), /<indSinc>1<\/indSinc><NFe /);
+});
+
+Deno.test("client: query recovers the protocol of a lost answer", async () => {
+  const sefaz = fakeSefaz(
+    `<retConsSitNFe versao="4.00"><cStat>100</cStat><xMotivo>Autorizado</xMotivo>` +
+      `<protNFe versao="4.00"><infProt><nProt>113260000000009</nProt>` +
+      `<dhRecbto>2026-12-08T10:00:01-04:00</dhRecbto><cStat>100</cStat>` +
+      `<xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe></retConsSitNFe>`,
+  );
+  const client = new NfceClient({ ...options, state: "AM", fetch: sefaz.fetch });
+  const result = await client.query("1".repeat(44));
+  assertEquals(result.protocol, "113260000000009");
+  assert(isAuthorizedCode(result.code));
+  assertMatch(attachProtocol("<NFe></NFe>", result.protocolXml!), /<\/NFe><protNFe /);
 });
 
 Deno.test("client: rejection keeps the sent xml", async () => {

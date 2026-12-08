@@ -20,8 +20,10 @@ export { type State, type StateConfig, STATES } from "./src/states.ts";
 export { type Fetch, SefazHttpError } from "./src/transport.ts";
 export { buildConsumerInvoice, type BuildOptions, type BuiltInvoice } from "./src/nfce/build.ts";
 export {
+  attachProtocol,
   type AuthorizationResult,
   type CancellationResult,
+  isAuthorizedCode,
   NfceClient,
   type NfceClientOptions,
   type ProtocolQueryResult,
