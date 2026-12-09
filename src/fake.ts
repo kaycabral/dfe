@@ -84,6 +84,8 @@ export function createFakeSefaz(options: FakeSefazOptions = {}): Fetch {
       }
       case "NFeRecepcaoEvento4": {
         const accessKey = /<chNFe>(\d{44})<\/chNFe>/.exec(body)?.[1] ?? "";
+        const type = /<tpEvento>(\d+)<\/tpEvento>/.exec(body)?.[1] ?? "110111";
+        const eventSequence = /<nSeqEvento>(\d+)<\/nSeqEvento>/.exec(body)?.[1] ?? "1";
         return respond(
           `<retEnvEvento xmlns="${NFE_NAMESPACE}" versao="1.00"><idLote>1</idLote>` +
             `<tpAmb>${environment}</tpAmb><verAplic>FAKE</verAplic><cOrgao>13</cOrgao>` +
@@ -91,9 +93,25 @@ export function createFakeSefaz(options: FakeSefazOptions = {}): Fetch {
             `<retEvento versao="1.00"><infEvento><tpAmb>${environment}</tpAmb>` +
             `<verAplic>FAKE</verAplic><cOrgao>13</cOrgao><cStat>135</cStat>` +
             `<xMotivo>Evento registrado e vinculado a NF-e</xMotivo><chNFe>${accessKey}</chNFe>` +
-            `<tpEvento>110111</tpEvento><nSeqEvento>1</nSeqEvento>` +
+            `<tpEvento>${type}</tpEvento><nSeqEvento>${eventSequence}</nSeqEvento>` +
             `<dhRegEvento>${receivedAt}</dhRegEvento><nProt>${nextProtocol()}</nProt>` +
             `</infEvento></retEvento></retEnvEvento>`,
+        );
+      }
+      case "NFeInutilizacao4": {
+        const id = /<infInut Id="ID(\d{41})"/.exec(body)?.[1] ?? "";
+        return respond(
+          `<retInutNFe xmlns="${NFE_NAMESPACE}" versao="4.00"><infInut>` +
+            `<tpAmb>${environment}</tpAmb><verAplic>FAKE</verAplic><cStat>102</cStat>` +
+            `<xMotivo>Inutilizacao de numero homologado</xMotivo><cUF>${id.slice(0, 2)}</cUF>` +
+            `<ano>${id.slice(2, 4)}</ano><CNPJ>${id.slice(4, 18)}</CNPJ><mod>${
+              id.slice(18, 20)
+            }</mod>` +
+            `<serie>${Number(id.slice(20, 23))}</serie><nNFIni>${
+              Number(id.slice(23, 32))
+            }</nNFIni>` +
+            `<nNFFin>${Number(id.slice(32, 41))}</nNFFin><dhRecbto>${receivedAt}</dhRecbto>` +
+            `<nProt>${nextProtocol()}</nProt></infInut></retInutNFe>`,
         );
       }
       default:

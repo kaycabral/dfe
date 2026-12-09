@@ -195,6 +195,8 @@ export interface Item {
    * 90 non-taxable. Only for Simples issuers or pending options.
    */
   readonly simplesActivity?: "01" | "02" | "03" | "04" | "90";
+  /** DIFAL on interstate sales to non-contributors (NF-e). */
+  readonly destinationIcms?: DestinationIcms;
 }
 
 /**
@@ -250,6 +252,78 @@ export interface ConsumerInvoice {
   readonly operation?: string;
   /** Free text printed on the DANFE (`infCpl`). */
   readonly additionalInfo?: string;
+}
+
+/** Recipient of an NF-e (model 55). */
+export interface Recipient {
+  /** CPF (11 digits) or CNPJ (14 digits). */
+  readonly taxId: string;
+  readonly name: string;
+  readonly address?: Address;
+  /**
+   * `indIEDest`: 1 ICMS contributor (requires `stateRegistration`),
+   * 2 exempt contributor, 9 non-contributor. Defaults to 1 with a
+   * registration, 9 otherwise.
+   */
+  readonly stateRegistrationIndicator?: 1 | 2 | 9;
+  readonly stateRegistration?: string;
+  readonly email?: string;
+}
+
+/**
+ * ICMS due to the destination state (DIFAL, `ICMSUFDest`) on interstate
+ * sales to non-contributor final consumers. Rates in percent.
+ */
+export interface DestinationIcms {
+  /** `pICMSUFDest`: internal rate of the destination state. */
+  readonly internalRate: number;
+  /** `pICMSInter`: 4 (imported), 7 or 12. */
+  readonly interstateRate: 4 | 7 | 12;
+  /** `pFCPUFDest`: poverty fund rate of the destination state. */
+  readonly fcpRate?: number;
+  /** `vBCUFDest`; defaults to the item net value. */
+  readonly baseCents?: number;
+}
+
+/** NF-e purpose (`finNFe`): 1 normal, 2 complementary, 3 adjustment, 4 return of goods. */
+export type Purpose = 1 | 2 | 3 | 4;
+
+/** Business invoice (NF-e, model 55). */
+export interface Invoice {
+  readonly issuer: Issuer;
+  readonly recipient: Recipient;
+  readonly series: number;
+  readonly number: number;
+  readonly issuedAt: Date;
+  readonly items: readonly Item[];
+  readonly payments: readonly Payment[];
+  readonly changeCents?: number;
+  /** `natOp`. Defaults to "VENDA". */
+  readonly operation?: string;
+  readonly additionalInfo?: string;
+  /** `tpNF`: "out" (default) for sales, "in" for goods coming back, e.g. returns. */
+  readonly direction?: "out" | "in";
+  readonly purpose?: Purpose;
+  /** Access keys of referenced documents (`refNFe`), e.g. the sale being returned. */
+  readonly references?: readonly string[];
+  /** `indFinal`. Defaults to false. */
+  readonly finalConsumer?: boolean;
+  /** `indPres`: 1 in person (default), 2 internet, 3 phone, 4 delivery, 9 other, 0 n/a. */
+  readonly presence?: 0 | 1 | 2 | 3 | 4 | 5 | 9;
+  /** `modFrete`: 0 issuer, 1 recipient, 2 third party, 9 no freight (default). */
+  readonly freightMode?: 0 | 1 | 2 | 3 | 4 | 9;
+}
+
+/**
+ * Contingency emission: `svc-an` / `svc-rs` (NF-e, tpEmis 6/7) or
+ * `offline` (NFC-e, tpEmis 9).
+ */
+export interface Contingency {
+  readonly type: "svc-an" | "svc-rs" | "offline";
+  /** `dhCont`: when the contingency started. */
+  readonly since: Date;
+  /** `xJust`: 15 to 256 characters. */
+  readonly reason: string;
 }
 
 export interface CscToken {

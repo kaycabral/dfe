@@ -41,17 +41,36 @@ export {
   UnsupportedStateError,
 } from "./src/states.ts";
 export { type Fetch, SefazHttpError } from "./src/transport.ts";
-export { buildConsumerInvoice, type BuildOptions, type BuiltInvoice } from "./src/nfce/build.ts";
+export {
+  buildConsumerInvoice,
+  buildInvoice,
+  type BuildOptions,
+  type BuiltDocument,
+  type BuiltInvoice,
+} from "./src/nfce/build.ts";
 export {
   attachProtocol,
   type AuthorizationResult,
   type CancellationResult,
+  type EventResult,
+  type InvoiceAuthorizationResult,
   isAuthorizedCode,
   NfceClient,
   type NfceClientOptions,
+  NfeClient,
+  type NfeClientOptions,
   type ProtocolQueryResult,
   type SefazStatus,
+  type VoidingResult,
 } from "./src/nfce/client.ts";
+export {
+  cancellationEvent,
+  CORRECTION_TERMS,
+  correctionEvent,
+  eventBatch,
+  type VoidingInput,
+  voidingRequest,
+} from "./src/nfce/events.ts";
 export { renderDanfe } from "./src/nfce/danfe.ts";
 export { qrCodeUrl, type QrCodeVersion } from "./src/nfce/qrcode.ts";
 export type * from "./src/nfce/types.ts";

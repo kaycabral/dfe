@@ -4,7 +4,8 @@
  *   deno run --allow-read --allow-write scripts/sample.ts <output-dir>
  *   xmllint --noout --schema <PL>/NFe/nfe_v4.00.xsd <output-dir>/*.xml
  */
-import { buildConsumerInvoice, IBS_CBS_RATES_2026 } from "../mod.ts";
+import { buildConsumerInvoice, buildInvoice, IBS_CBS_RATES_2026 } from "../mod.ts";
+import { businessInvoice, interstateInvoice, returnInvoice } from "../test/nfe_fixtures.ts";
 import {
   certificate,
   invoice,
@@ -61,6 +62,22 @@ const samples = {
       simplesActivity: "01" as const,
     })),
   }, options),
+  "nfe-business": await buildInvoice(businessInvoice, options),
+  "nfe-interstate-difal": await buildInvoice(interstateInvoice, options),
+  "nfe-return": await buildInvoice(returnInvoice, options),
+  "nfe-svc-contingency": await buildInvoice(businessInvoice, {
+    ...options,
+    contingency: {
+      type: "svc-rs",
+      since: invoice.issuedAt,
+      reason: "SEFAZ do Amazonas fora do ar",
+    },
+  }),
+  "nfce-offline": await buildConsumerInvoice(invoice, {
+    ...options,
+    csc: { id: "000001", secret: "0123456789" },
+    contingency: { type: "offline", since: invoice.issuedAt, reason: "Sem conexao com a internet" },
+  }),
 };
 
 for (const [name, built] of Object.entries(samples)) {
