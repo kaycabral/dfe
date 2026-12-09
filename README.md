@@ -2,9 +2,9 @@
 
 Documentos fiscais eletrônicos brasileiros (DF-e) em TypeScript.
 
-Monta, assina e transmite **NFC-e** (modelo 65, leiaute 4.00) para a SEFAZ sem dependências nativas,
-sem Java e sem binário do OpenSSL. Roda em **Deno** e em **Supabase Edge Functions**, com WebCrypto
-e `Deno.createHttpClient` para o TLS mútuo.
+Monta, assina e transmite **NFC-e** (modelo 65), **NF-e** (modelo 55, leiaute 4.00) e **NFS-e**
+(Padrão Nacional, DPS 1.02) sem dependências nativas, sem Java e sem binário do OpenSSL. Roda em
+**Deno** e em **Supabase Edge Functions**, com WebCrypto e `Deno.createHttpClient` para o TLS mútuo.
 
 > Status: inicial, integrado ao [Oilio](https://oilio.com.br). Os endereços dos 27 estados já estão
 > mapeados; a homologação em cada autorizador está em andamento.
@@ -87,19 +87,21 @@ percentuais com até 4 casas.
 
 ## Escopo
 
-| Área                                                 | Status       |
-| ---------------------------------------------------- | ------------ |
-| NFC-e: autorização, consulta, cancelamento           | ✅           |
-| DANFE NFC-e 80mm (HTML)                              | ✅           |
-| Endereços dos 27 estados (NF-e e NFC-e)              | ✅           |
-| Inscrição Estadual dos 27 estados                    | ✅           |
-| ICMS Simples e regime normal, ST retida, PIS/COFINS  | ✅           |
-| Homologação em cada autorizador                      | em andamento |
-| Reforma tributária (IBS/CBS, NT 2025.002 e 2026.005) | planejado    |
-| NF-e (modelo 55), CC-e, contingência SVC, DIFAL      | planejado    |
-| Contingência offline da NFC-e (`tpEmis=9`)           | planejado    |
-| Inutilização de numeração                            | planejado    |
-| NFS-e Padrão Nacional                                | planejado    |
+| Área                                                             | Status       |
+| ---------------------------------------------------------------- | ------------ |
+| NFC-e: autorização, consulta, cancelamento                       | ✅           |
+| NF-e (modelo 55): venda, devolução, DIFAL                        | ✅           |
+| CC-e (110110) e inutilização de numeração                        | ✅           |
+| Contingência SVC (NF-e) e offline (NFC-e, `tpEmis=9`)            | ✅           |
+| DANFE NFC-e 80mm e DANFE A4 com código de barras (HTML)          | ✅           |
+| Reforma tributária (IBS/CBS, NT 2025.002 e 2026.005, cClassTrib) | ✅           |
+| Pesáveis (etiqueta de balança) e unidade tributável              | ✅           |
+| NFS-e Padrão Nacional: DPS 1.02, emissão, cancelamento, IBS/CBS  | ✅           |
+| Endereços dos 27 estados (NF-e e NFC-e)                          | ✅           |
+| Inscrição Estadual dos 27 estados                                | ✅           |
+| ICMS Simples e regime normal, ST retida, PIS/COFINS              | ✅           |
+| Monitor semanal de NTs, schemas e prazos (`docs/prazos.md`)      | ✅           |
+| Homologação em cada autorizador / produção restrita da NFS-e     | em andamento |
 
 ## Desenvolvimento
 

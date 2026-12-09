@@ -1,0 +1,24 @@
+name: official-watch
+
+on:
+  schedule:
+    - cron: "0 11 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ensure label
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh label create fiscal-update --color D93F0B --description "Mudança oficial da NF-e/NFC-e/NFS-e" || true
+      - name: Check official documents and deadlines
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/watch_official.py --issues
