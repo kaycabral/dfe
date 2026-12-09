@@ -36,6 +36,16 @@ jobs:
         run: |
           xmllint --noout --schema schemas/cce/envCCe_v1.00.xsd events/cce.xml
           xmllint --noout --schema schemas/inut/inutNFe_v4.00.xsd events/inut.xml
+      - run: mkdir nfse && deno run --allow-read --allow-write scripts/sample_nfse.ts nfse
+      - name: Validate NFS-e against the official schemas
+        run: |
+          for f in nfse/dps-*.xml; do xmllint --noout --schema schemas/nfse/DPS_v1.02.xsd "$f"; done
+          xmllint --noout --schema schemas/nfse/pedRegEvento_v1.02.xsd nfse/event-cancellation.xml
+          xmllint --noout --schema schemas/nfse/pedRegEvento_v1.02.xsd nfse/event-replacement.xml
+      - name: Verify NFS-e signatures
+        run: |
+          for f in nfse/dps-*.xml; do xmlsec1 --verify --id-attr:Id infDPS --insecure "$f"; done
+          for f in nfse/event-*.xml; do xmlsec1 --verify --id-attr:Id infPedReg --insecure "$f"; done
       - name: Verify event signatures
         run: |
           xmlsec1 --verify --id-attr:Id infEvento --insecure events/cce.xml
