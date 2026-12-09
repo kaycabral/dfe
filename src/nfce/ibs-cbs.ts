@@ -176,3 +176,48 @@ export function ibsCbsTotal(items: readonly ItemIbsCbs[]): XmlElement | null {
     ),
   );
 }
+
+interface RegimeIssuer {
+  readonly taxRegime: 1 | 2 | 3 | 4;
+  readonly ibsCbsRegime?: 1 | 2 | 3 | 4;
+}
+
+interface RegimeItem {
+  readonly code: string;
+  readonly ibsCbs?: IbsCbs;
+  readonly simplesActivity?: string;
+}
+
+/**
+ * Filling rules per issuer regime (NT 2026.005, section 2.3): who reports
+ * `tpRegimeIBSCBS`, `cAtivSN`, `gIBSCBS` and `gTribSN` (with or without `gIBSSN`).
+ */
+export function assertReformRegime(issuer: RegimeIssuer, items: readonly RegimeItem[]): void {
+  const { taxRegime: crt, ibsCbsRegime: regime } = issuer;
+  if (regime === 1 && crt !== 1 && crt !== 2) {
+    throw new Error("tpRegimeIBSCBS 1 requires CRT 1 or 2");
+  }
+  if (regime !== undefined && regime !== 1 && crt !== 3) {
+    throw new Error(`tpRegimeIBSCBS ${regime} requires CRT 3`);
+  }
+  const simplesLike = crt === 1 || crt === 2 || (crt === 3 && regime !== undefined && regime > 1);
+  const withReform = items.some((item) => item.ibsCbs);
+  const takesSimples = (crt === 1 && regime === undefined) ||
+    (crt === 2 && regime === undefined) || (crt === 3 && (regime === 2 || regime === 3));
+  const cbsOnly = crt === 2 || regime === 3;
+  for (const item of items) {
+    const group = item.ibsCbs;
+    if (crt === 4 && group) throw new Error(`Item ${item.code}: MEI does not report IBSCBS`);
+    if (item.simplesActivity && !simplesLike) {
+      throw new Error(`Item ${item.code}: cAtivSN is only for Simples Nacional issuers`);
+    }
+    if (withReform && simplesLike && !item.simplesActivity) {
+      throw new Error(`Item ${item.code}: cAtivSN is required (NT 2026.005)`);
+    }
+    if (!group?.simples) continue;
+    if (!takesSimples) throw new Error(`Item ${item.code}: gTribSN not allowed for this regime`);
+    if (cbsOnly && group.simples.ibsRate !== undefined) {
+      throw new Error(`Item ${item.code}: gIBSSN not allowed for this regime`);
+    }
+  }
+}
