@@ -1,5 +1,5 @@
 import { el, type XmlElement } from "../xml.ts";
-import type { Icms, PisCofins, RetainedSt, TaxRegime } from "./types.ts";
+import type { DestinationIcms, Icms, PisCofins, RetainedSt, TaxRegime } from "./types.ts";
 
 /** Tax amounts of one item, summed into `ICMSTot`. */
 export interface ItemTaxes {
@@ -170,4 +170,40 @@ export function itemTaxes(
     cofinsCents: cofins.amountCents,
     elements: [el("ICMS", icms.element), pis.element, cofins.element],
   };
+}
+
+export interface DestinationIcmsResult {
+  readonly element: XmlElement;
+  readonly destinationCents: number;
+  readonly fcpCents: number;
+}
+
+/**
+ * `ICMSUFDest` (DIFAL, EC 87/2015 and LC 190/2022): the destination state
+ * receives the difference between its internal rate and the interstate rate,
+ * entirely since 2019 (`pICMSInterPart` = 100), plus its poverty fund.
+ */
+export function destinationIcmsGroup(
+  difal: DestinationIcms,
+  netCents: number,
+): DestinationIcmsResult {
+  if (difal.internalRate < difal.interstateRate) {
+    throw new Error("DIFAL internal rate must not be lower than the interstate rate");
+  }
+  const baseCents = difal.baseCents ?? netCents;
+  const destinationCents = percentOf(baseCents, difal.internalRate - difal.interstateRate);
+  const fcpCents = difal.fcpRate ? percentOf(baseCents, difal.fcpRate) : 0;
+  const element = el(
+    "ICMSUFDest",
+    el("vBCUFDest", money(baseCents)),
+    difal.fcpRate !== undefined && el("vBCFCPUFDest", money(baseCents)),
+    difal.fcpRate !== undefined && el("pFCPUFDest", rate(difal.fcpRate)),
+    el("pICMSUFDest", rate(difal.internalRate)),
+    el("pICMSInter", difal.interstateRate.toFixed(2)),
+    el("pICMSInterPart", rate(100)),
+    difal.fcpRate !== undefined && el("vFCPUFDest", money(fcpCents)),
+    el("vICMSUFDest", money(destinationCents)),
+    el("vICMSUFRemet", money(0)),
+  );
+  return { element, destinationCents, fcpCents };
 }

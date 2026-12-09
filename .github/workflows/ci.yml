@@ -31,3 +31,12 @@ jobs:
         run: xmllint --noout --schema schemas/nfe_v4.00.xsd out/*.xml
       - name: Verify signatures
         run: for f in out/*.xml; do xmlsec1 --verify --id-attr:Id infNFe --insecure "$f"; done
+      - run: mkdir events && deno run --allow-read --allow-write scripts/sample_events.ts events
+      - name: Validate events against the official schemas
+        run: |
+          xmllint --noout --schema schemas/cce/envCCe_v1.00.xsd events/cce.xml
+          xmllint --noout --schema schemas/inut/inutNFe_v4.00.xsd events/inut.xml
+      - name: Verify event signatures
+        run: |
+          xmlsec1 --verify --id-attr:Id infEvento --insecure events/cce.xml
+          xmlsec1 --verify --id-attr:Id infInut --insecure events/inut.xml

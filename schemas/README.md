@@ -1,2 +1,8 @@
-Official NF-e/NFC-e schemas, Pacote de Liberação PL_010i v1.02 (published 2026-12-07) from
-https://www.nfe.fazenda.gov.br. Used by CI to validate generated XML.
+Schemas oficiais da NF-e/NFC-e, baixados do Portal Nacional da NF-e (https://www.nfe.fazenda.gov.br,
+Documentos > Esquemas XML). O CI valida com eles o XML gerado.
+
+- Raiz: Pacote de Liberação PL_010i v1.02 (NT 2025.002 v1.60 e NT 2026.011), publicado em
+  07/12/2026.
+- `cce/`: Pacote de Liberação Evento CCe v1.01 (30/05/2014), carta de correção (evento 110110).
+- `inut/`: inutilização de numeração (`inutNFe` 4.00), do Pacote de Liberação 9p (NT 2024.003
+  v1.03).
