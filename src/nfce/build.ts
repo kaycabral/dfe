@@ -5,6 +5,7 @@ import { signElement } from "../signature.ts";
 import { consumerLookup, stateInfo } from "../states.ts";
 import { el, opt, serialize, type XmlElement } from "../xml.ts";
 import { qrCodeUrl, type QrCodeVersion } from "./qrcode.ts";
+import { assertIcmsMatchesRegime, type ItemTaxes, itemTaxes, money } from "./taxes.ts";
 import type {
   Address,
   Buyer,
@@ -14,7 +15,6 @@ import type {
   Issuer,
   Item,
   Payment,
-  PisCofins,
   TechnicalContact,
 } from "./types.ts";
 
@@ -73,6 +73,10 @@ export async function buildConsumerInvoice(
   const productsCents = sum(lines.map((line) => line.grossCents));
   const discountCents = sum(lines.map((line) => line.discountCents));
   const totalCents = productsCents - discountCents;
+  const taxes = invoice.items.map((item, index) =>
+    itemTaxes(item, lines[index].grossCents - lines[index].discountCents)
+  );
+  const taxTotal = (pick: (tax: ItemTaxes) => number) => sum(taxes.map(pick));
   const homologation = environmentCode === 2;
 
   const infNFe = el(
@@ -103,15 +107,15 @@ export async function buildConsumerInvoice(
     issuerElement(invoice.issuer),
     invoice.buyer && buyerElement(invoice.buyer, homologation),
     invoice.items.map((item, index) =>
-      itemElement(item, index, lines[index], homologation && index === 0)
+      itemElement(item, index, lines[index], taxes[index], homologation && index === 0)
     ),
     el(
       "total",
       el(
         "ICMSTot",
         ...[
-          ["vBC", 0],
-          ["vICMS", 0],
+          ["vBC", taxTotal((tax) => tax.icmsBaseCents)],
+          ["vICMS", taxTotal((tax) => tax.icmsCents)],
           ["vICMSDeson", 0],
           ["vFCP", 0],
           ["vBCST", 0],
@@ -125,8 +129,8 @@ export async function buildConsumerInvoice(
           ["vII", 0],
           ["vIPI", 0],
           ["vIPIDevol", 0],
-          ["vPIS", 0],
-          ["vCOFINS", 0],
+          ["vPIS", taxTotal((tax) => tax.pisCents)],
+          ["vCOFINS", taxTotal((tax) => tax.cofinsCents)],
           ["vOutro", 0],
           ["vNF", totalCents],
         ].map(([name, cents]) => el(name as string, money(cents as number))),
@@ -223,6 +227,7 @@ function itemElement(
   item: Item,
   index: number,
   amounts: LineAmounts,
+  taxes: ItemTaxes,
   homologationLabel: boolean,
 ): XmlElement {
   const gtin = item.gtin ?? "SEM GTIN";
@@ -250,33 +255,8 @@ function itemElement(
       amounts.discountCents > 0 && el("vDesc", money(amounts.discountCents)),
       el("indTot", 1),
     ),
-    el(
-      "imposto",
-      el("ICMS", el("ICMSSN102", el("orig", 0), el("CSOSN", item.icms.csosn))),
-      pisCofinsElement("PIS", item.pis),
-      pisCofinsElement("COFINS", item.cofins),
-    ),
+    el("imposto", ...taxes.elements),
   );
-}
-
-const NON_TAXED_CST = new Set(["04", "05", "06", "07", "08", "09"]);
-
-/** Zero-rated PIS/COFINS, the usual case for Simples Nacional issuers. */
-function pisCofinsElement(tax: "PIS" | "COFINS", { cst }: PisCofins): XmlElement {
-  if (NON_TAXED_CST.has(cst)) return el(tax, el(`${tax}NT`, el("CST", cst)));
-  if (Number(cst) >= 49) {
-    return el(
-      tax,
-      el(
-        `${tax}Outr`,
-        el("CST", cst),
-        el("vBC", "0.00"),
-        el(`p${tax}`, "0.0000"),
-        el(`v${tax}`, "0.00"),
-      ),
-    );
-  }
-  throw new Error(`${tax} CST ${cst} is not supported yet`);
 }
 
 /** Methods that require the `card` group (SEFAZ rule 391: cards and PIX). */
@@ -309,6 +289,10 @@ function validate(invoice: ConsumerInvoice): void {
     if (!/^\d{8}$/.test(item.ncm)) throw new Error(`Invalid NCM for item ${item.code}`);
     if (!/^\d{4}$/.test(item.cfop)) throw new Error(`Invalid CFOP for item ${item.code}`);
     if (!(item.quantity > 0)) throw new Error(`Invalid quantity for item ${item.code}`);
+    if (item.cest !== undefined && !/^\d{7}$/.test(item.cest)) {
+      throw new Error(`Invalid CEST for item ${item.code}`);
+    }
+    assertIcmsMatchesRegime(item.icms, invoice.issuer.taxRegime, item.code);
   }
   const total = sum(invoice.items.map((item) => {
     const { grossCents, discountCents } = lineAmounts(item);
@@ -318,10 +302,6 @@ function validate(invoice: ConsumerInvoice): void {
   if (paid - (invoice.changeCents ?? 0) !== total) {
     throw new Error(`Payments (${paid}) minus change do not match the total (${total})`);
   }
-}
-
-function money(cents: number): string {
-  return (cents / 100).toFixed(2);
 }
 
 function sum(values: readonly number[]): number {
