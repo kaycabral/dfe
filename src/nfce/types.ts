@@ -34,6 +34,11 @@ export interface Issuer {
   /** Inscrição Estadual, digits only. */
   readonly stateRegistration: string;
   readonly taxRegime: TaxRegime;
+  /**
+   * `tpRegimeIBSCBS` (NT 2026.005): 1 Simples (CRT 1/2) opting for the regular
+   * IBS/CBS regime; 2-4 normal regime (CRT 3) with a pending Simples option.
+   */
+  readonly ibsCbsRegime?: 1 | 2 | 3 | 4;
   readonly address: Address;
 }
 
@@ -129,6 +134,32 @@ export type Icms =
   | IcmsRetained
   | IcmsOther;
 
+/** IBS, CBS and Simples Nacional rates of an item, in percent. */
+export interface IbsCbsRates {
+  /** `pIBSUF`. */
+  readonly state: number;
+  /** `pIBSMun`. */
+  readonly city: number;
+  /** `pCBS`. */
+  readonly cbs: number;
+}
+
+/**
+ * Tax reform group (`IBSCBS`, NT 2025.002). `cst` and `classification`
+ * (`cClassTrib`) come from the official classification table and must agree
+ * (rejection 1024).
+ */
+export interface IbsCbs {
+  /** 3 digits, e.g. "000" for full taxation. */
+  readonly cst: string;
+  /** `cClassTrib`, 6 digits, e.g. "000001". */
+  readonly classification: string;
+  /** Regular regime rates (`gIBSCBS`). Omit for CSTs without the group. */
+  readonly rates?: IbsCbsRates;
+  /** Simples Nacional amounts (`gTribSN`, NT 2026.005). */
+  readonly simples?: { readonly ibsRate?: number; readonly cbsRate: number };
+}
+
 /**
  * PIS/COFINS by CST: 01/02 taxed at `rate` percent of the item value,
  * 04-09 not taxed, 49-99 other (zero unless `rate` is given).
@@ -158,6 +189,12 @@ export interface Item {
   readonly icms: Icms;
   readonly pis: PisCofins;
   readonly cofins: PisCofins;
+  readonly ibsCbs?: IbsCbs;
+  /**
+   * `cAtivSN` (NT 2026.005), Simples Nacional activity: 01-04 per annex,
+   * 90 non-taxable. Only for Simples issuers or pending options.
+   */
+  readonly simplesActivity?: "01" | "02" | "03" | "04" | "90";
 }
 
 /**

@@ -5,6 +5,7 @@ import { signElement } from "../signature.ts";
 import { consumerLookup, stateInfo } from "../states.ts";
 import { el, opt, serialize, type XmlElement } from "../xml.ts";
 import { qrCodeUrl, type QrCodeVersion } from "./qrcode.ts";
+import { ibsCbsTotal, type ItemIbsCbs, itemIbsCbs } from "./ibs-cbs.ts";
 import { assertIcmsMatchesRegime, type ItemTaxes, itemTaxes, money } from "./taxes.ts";
 import type {
   Address,
@@ -77,6 +78,11 @@ export async function buildConsumerInvoice(
     itemTaxes(item, lines[index].grossCents - lines[index].discountCents)
   );
   const taxTotal = (pick: (tax: ItemTaxes) => number) => sum(taxes.map(pick));
+  const reform = invoice.items.map((item, index) => {
+    const tax = taxes[index];
+    const net = lines[index].grossCents - lines[index].discountCents;
+    return itemIbsCbs(item.ibsCbs, net - tax.icmsCents - tax.pisCents - tax.cofinsCents);
+  });
   const homologation = environmentCode === 2;
 
   const infNFe = el(
@@ -107,7 +113,14 @@ export async function buildConsumerInvoice(
     issuerElement(invoice.issuer),
     invoice.buyer && buyerElement(invoice.buyer, homologation),
     invoice.items.map((item, index) =>
-      itemElement(item, index, lines[index], taxes[index], homologation && index === 0)
+      itemElement(
+        item,
+        index,
+        lines[index],
+        taxes[index],
+        reform[index],
+        homologation && index === 0,
+      )
     ),
     el(
       "total",
@@ -135,6 +148,7 @@ export async function buildConsumerInvoice(
           ["vNF", totalCents],
         ].map(([name, cents]) => el(name as string, money(cents as number))),
       ),
+      ibsCbsTotal(reform),
     ),
     el("transp", el("modFrete", 9)),
     el(
@@ -194,6 +208,7 @@ function issuerElement(issuer: Issuer): XmlElement {
     addressElement("enderEmit", issuer.address),
     el("IE", issuer.stateRegistration),
     el("CRT", issuer.taxRegime),
+    opt("tpRegimeIBSCBS", issuer.ibsCbsRegime),
   );
 }
 
@@ -228,6 +243,7 @@ function itemElement(
   index: number,
   amounts: LineAmounts,
   taxes: ItemTaxes,
+  reform: ItemIbsCbs,
   homologationLabel: boolean,
 ): XmlElement {
   const gtin = item.gtin ?? "SEM GTIN";
@@ -254,8 +270,9 @@ function itemElement(
       el("vUnTrib", unitPrice),
       amounts.discountCents > 0 && el("vDesc", money(amounts.discountCents)),
       el("indTot", 1),
+      opt("cAtivSN", item.simplesActivity),
     ),
-    el("imposto", ...taxes.elements),
+    el("imposto", ...taxes.elements, reform.element),
   );
 }
 
