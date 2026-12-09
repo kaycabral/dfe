@@ -1,4 +1,9 @@
 import { el, type XmlElement } from "../xml.ts";
+import {
+  assertClassification,
+  type ClassificationDocument,
+  taxSituation,
+} from "./classification.ts";
 import { money, percentOf } from "./taxes.ts";
 import type { IbsCbs } from "./types.ts";
 
@@ -41,16 +46,39 @@ function rate(value: number): string {
  * Builds the item `IBSCBS` group. `baseCents` is the item value without
  * ICMS, PIS and COFINS, as the transition rules exclude them from the base.
  */
-export function itemIbsCbs(ibsCbs: IbsCbs | undefined, baseCents: number): ItemIbsCbs {
+export function itemIbsCbs(
+  ibsCbs: IbsCbs | undefined,
+  baseCents: number,
+  context?: { readonly document: ClassificationDocument; readonly on: Date },
+): ItemIbsCbs {
   if (!ibsCbs) return EMPTY;
   if (!/^\d{3}$/.test(ibsCbs.cst)) throw new Error(`Invalid IBS/CBS CST ${ibsCbs.cst}`);
   if (!/^\d{6}$/.test(ibsCbs.classification)) {
     throw new Error(`Invalid cClassTrib ${ibsCbs.classification}`);
   }
   const rates = ibsCbs.rates;
-  const stateCents = rates ? percentOf(baseCents, rates.state) : 0;
-  const cityCents = rates ? percentOf(baseCents, rates.city) : 0;
-  const cbsCents = rates ? percentOf(baseCents, rates.cbs) : 0;
+  const entry = context &&
+    assertClassification(ibsCbs.cst, ibsCbs.classification, context.document, context.on);
+  const situation = context && taxSituation(ibsCbs.cst);
+  if (situation?.regular && !rates && !ibsCbs.simples) {
+    throw new Error(`IBS/CBS CST ${ibsCbs.cst} requires rates (gIBSCBS)`);
+  }
+  if (situation && !situation.regular && rates) {
+    throw new Error(`IBS/CBS CST ${ibsCbs.cst} does not take rates (gIBSCBS)`);
+  }
+  const reduce = situation?.reduction && entry;
+  const ibsReduction = reduce ? entry.ibsReduction : 0;
+  const cbsReduction = reduce ? entry.cbsReduction : 0;
+  const effective = (value: number, reduction: number) =>
+    Math.round(value * (100 - reduction) * 100) / 10000;
+  const stateRate = rates ? effective(rates.state, ibsReduction) : 0;
+  const cityRate = rates ? effective(rates.city, ibsReduction) : 0;
+  const cbsRate = rates ? effective(rates.cbs, cbsReduction) : 0;
+  const stateCents = percentOf(baseCents, stateRate);
+  const cityCents = percentOf(baseCents, cityRate);
+  const cbsCents = percentOf(baseCents, cbsRate);
+  const red = (reduction: number, value: number) =>
+    reduce && el("gRed", el("pRedAliq", rate(reduction)), el("pAliqEfet", rate(value)));
   const simples = ibsCbs.simples;
   const simplesIbsCents = simples?.ibsRate === undefined
     ? 0
@@ -64,10 +92,25 @@ export function itemIbsCbs(ibsCbs: IbsCbs | undefined, baseCents: number): ItemI
     rates && el(
       "gIBSCBS",
       el("vBC", money(baseCents)),
-      el("gIBSUF", el("pIBSUF", rate(rates.state)), el("vIBSUF", money(stateCents))),
-      el("gIBSMun", el("pIBSMun", rate(rates.city)), el("vIBSMun", money(cityCents))),
+      el(
+        "gIBSUF",
+        el("pIBSUF", rate(rates.state)),
+        red(ibsReduction, stateRate),
+        el("vIBSUF", money(stateCents)),
+      ),
+      el(
+        "gIBSMun",
+        el("pIBSMun", rate(rates.city)),
+        red(ibsReduction, cityRate),
+        el("vIBSMun", money(cityCents)),
+      ),
       el("vIBS", money(stateCents + cityCents)),
-      el("gCBS", el("pCBS", rate(rates.cbs)), el("vCBS", money(cbsCents))),
+      el(
+        "gCBS",
+        el("pCBS", rate(rates.cbs)),
+        red(cbsReduction, cbsRate),
+        el("vCBS", money(cbsCents)),
+      ),
     ),
     simples && el(
       "gTribSN",

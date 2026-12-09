@@ -4,7 +4,7 @@
  *   deno run --allow-read --allow-write scripts/sample.ts <output-dir>
  *   xmllint --noout --schema <PL>/NFe/nfe_v4.00.xsd <output-dir>/*.xml
  */
-import { buildConsumerInvoice } from "../mod.ts";
+import { buildConsumerInvoice, IBS_CBS_RATES_2026 } from "../mod.ts";
 import {
   certificate,
   invoice,
@@ -44,6 +44,13 @@ const samples = {
   "normal-regime": await buildConsumerInvoice(normalInvoice, options),
   "simples-credit-st": await buildConsumerInvoice(simplesStInvoice, options),
   "ibs-cbs-regular": await buildConsumerInvoice(reformInvoice, options),
+  "ibs-cbs-reduced": await buildConsumerInvoice({
+    ...reformInvoice,
+    items: reformInvoice.items.map((item) => ({
+      ...item,
+      ibsCbs: { cst: "200", classification: "200034", rates: IBS_CBS_RATES_2026 },
+    })),
+  }, options),
   "ibs-cbs-simples": await buildConsumerInvoice({
     ...simplesReformInvoice,
     issuer: { ...simplesReformInvoice.issuer, ibsCbsRegime: 1 },

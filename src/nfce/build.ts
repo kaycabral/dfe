@@ -81,7 +81,10 @@ export async function buildConsumerInvoice(
   const reform = invoice.items.map((item, index) => {
     const tax = taxes[index];
     const net = lines[index].grossCents - lines[index].discountCents;
-    return itemIbsCbs(item.ibsCbs, net - tax.icmsCents - tax.pisCents - tax.cofinsCents);
+    return itemIbsCbs(item.ibsCbs, net - tax.icmsCents - tax.pisCents - tax.cofinsCents, {
+      document: "nfce",
+      on: invoice.issuedAt,
+    });
   });
   const homologation = environmentCode === 2;
 
