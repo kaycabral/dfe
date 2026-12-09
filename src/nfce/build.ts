@@ -2,7 +2,7 @@ import { buildAccessKey, randomCode } from "../access-key.ts";
 import type { Certificate } from "../certificate.ts";
 import { formatDateTime } from "../datetime.ts";
 import { signElement } from "../signature.ts";
-import { stateConfig } from "../states.ts";
+import { consumerLookup, stateInfo } from "../states.ts";
 import { el, opt, serialize, type XmlElement } from "../xml.ts";
 import { qrCodeUrl, type QrCodeVersion } from "./qrcode.ts";
 import type {
@@ -51,8 +51,8 @@ export async function buildConsumerInvoice(
   options: BuildOptions,
 ): Promise<BuiltInvoice> {
   validate(invoice);
-  const state = stateConfig(invoice.issuer.address.state);
-  const endpoints = state.nfce[options.environment];
+  const state = stateInfo(invoice.issuer.address.state);
+  const endpoints = consumerLookup(state.state, options.environment);
   const environmentCode = options.environment === "production" ? 1 : 2;
   const emissionType = 1;
 

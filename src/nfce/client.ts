@@ -1,7 +1,7 @@
 import type { Certificate } from "../certificate.ts";
 import { formatDateTime } from "../datetime.ts";
 import { signElement } from "../signature.ts";
-import { type StateConfig, stateConfig } from "../states.ts";
+import { type Service, serviceUrl, type StateInfo, stateInfo } from "../states.ts";
 import { callSoap, type Fetch } from "../transport.ts";
 import { blocksOf, el, serialize, textOf } from "../xml.ts";
 import {
@@ -10,7 +10,7 @@ import {
   type BuiltInvoice,
   NFE_NAMESPACE,
 } from "./build.ts";
-import type { ConsumerInvoice, Environment } from "./types.ts";
+import type { ConsumerInvoice } from "./types.ts";
 
 export interface SefazStatus {
   /** `cStat`: 107 means the service is up. */
@@ -80,19 +80,19 @@ const EVENT_REGISTERED = new Set([135, 155]);
 /** NFC-e operations against one state's authorizer. */
 export class NfceClient {
   readonly #options: NfceClientOptions;
-  readonly #state: StateConfig;
+  readonly #state: StateInfo;
 
   constructor(options: NfceClientOptions) {
     this.#options = options;
-    this.#state = stateConfig(options.state);
+    this.#state = stateInfo(options.state);
   }
 
   get #environmentCode(): 1 | 2 {
     return this.#options.environment === "production" ? 1 : 2;
   }
 
-  #url(service: keyof StateConfig["nfce"][Environment]["services"]): string {
-    return this.#state.nfce[this.#options.environment].services[service];
+  #url(service: Service): string {
+    return serviceUrl(this.#state.state, "nfce", this.#options.environment, service);
   }
 
   async status(): Promise<SefazStatus> {

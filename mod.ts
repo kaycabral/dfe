@@ -22,7 +22,24 @@ export {
 } from "./src/fake.ts";
 export { ICP_BRASIL_ROOT_V10, SEFAZ_CA_CERTIFICATES } from "./src/ca.ts";
 export { createDenoFetch } from "./src/deno.ts";
-export { type State, type StateConfig, STATES } from "./src/states.ts";
+export {
+  type ConsumerLookup,
+  consumerLookup,
+  type ContingencyAuthorizer,
+  contingencyAuthorizer,
+  contingencyServiceUrl,
+  isState,
+  type Model,
+  nationalServiceUrl,
+  type Service,
+  serviceUrl,
+  type State,
+  stateByCode,
+  type StateInfo,
+  stateInfo,
+  STATES,
+  UnsupportedStateError,
+} from "./src/states.ts";
 export { type Fetch, SefazHttpError } from "./src/transport.ts";
 export { buildConsumerInvoice, type BuildOptions, type BuiltInvoice } from "./src/nfce/build.ts";
 export {
