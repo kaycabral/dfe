@@ -51,9 +51,15 @@ const samples = {
       ibsCbs: { cst: "200", classification: "200034", rates: IBS_CBS_RATES_2026 },
     })),
   }, options),
-  "ibs-cbs-simples": await buildConsumerInvoice({
-    ...simplesReformInvoice,
-    issuer: { ...simplesReformInvoice.issuer, ibsCbsRegime: 1 },
+  "ibs-cbs-simples": await buildConsumerInvoice(simplesReformInvoice, options),
+  "ibs-cbs-simples-regular": await buildConsumerInvoice({
+    ...reformInvoice,
+    issuer: { ...reformInvoice.issuer, taxRegime: 1, ibsCbsRegime: 1 },
+    items: reformInvoice.items.map((item) => ({
+      ...item,
+      icms: { csosn: "102" as const },
+      simplesActivity: "01" as const,
+    })),
   }, options),
 };
 

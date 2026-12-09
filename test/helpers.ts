@@ -109,6 +109,6 @@ export const simplesReformInvoice: ConsumerInvoice = {
       simplesActivity: "01",
       ibsCbs: { cst: "000", classification: "000001", simples: { ibsRate: 0.1, cbsRate: 0.9 } },
     },
-    invoice.items[1],
+    { ...invoice.items[1], simplesActivity: "01" },
   ],
 };

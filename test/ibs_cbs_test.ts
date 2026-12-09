@@ -1,4 +1,5 @@
-import { assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
+import { assertEquals, assertRejects, assertStringIncludes, assertThrows } from "@std/assert";
+import type { ConsumerInvoice } from "../src/nfce/types.ts";
 import { buildConsumerInvoice } from "../src/nfce/build.ts";
 import { itemIbsCbs } from "../src/nfce/ibs-cbs.ts";
 import { serialize } from "../src/xml.ts";
@@ -42,11 +43,8 @@ Deno.test("ibs/cbs: base excludes ICMS, PIS and COFINS; totals per sphere", asyn
 });
 
 Deno.test("ibs/cbs: Simples Nacional group, activity and regime", async () => {
-  const { xml } = await buildConsumerInvoice({
-    ...simplesReformInvoice,
-    issuer: { ...simplesReformInvoice.issuer, ibsCbsRegime: 1 },
-  }, options);
-  assertStringIncludes(xml, "<CRT>1</CRT><tpRegimeIBSCBS>1</tpRegimeIBSCBS>");
+  const { xml } = await buildConsumerInvoice(simplesReformInvoice, options);
+  assertStringIncludes(xml, "<CRT>1</CRT></emit>");
   assertStringIncludes(xml, "<indTot>1</indTot><cAtivSN>01</cAtivSN></prod>");
   assertStringIncludes(
     xml,
@@ -71,4 +69,56 @@ Deno.test("ibs/cbs: classification without rates and invalid codes", () => {
   assertEquals(element !== null, true);
   assertThrows(() => itemIbsCbs({ cst: "00", classification: "000001" }, 1), Error, "CST");
   assertThrows(() => itemIbsCbs({ cst: "000", classification: "1" }, 1), Error, "cClassTrib");
+});
+
+Deno.test("ibs/cbs: NT 2026.005 filling rules per regime", async () => {
+  const regularSimples = {
+    ...reformInvoice,
+    issuer: { ...reformInvoice.issuer, taxRegime: 1 as const, ibsCbsRegime: 1 as const },
+    items: reformInvoice.items.map((item) => ({
+      ...item,
+      icms: { csosn: "102" as const },
+      simplesActivity: "01" as const,
+    })),
+  };
+  const built = await buildConsumerInvoice(regularSimples, options);
+  assertStringIncludes(built.xml, "<CRT>1</CRT><tpRegimeIBSCBS>1</tpRegimeIBSCBS>");
+
+  const cases: [ConsumerInvoice, string][] = [
+    [
+      { ...simplesReformInvoice, issuer: { ...invoice.issuer, ibsCbsRegime: 1 } },
+      "gTribSN not allowed",
+    ],
+    [
+      { ...simplesReformInvoice, issuer: { ...invoice.issuer, taxRegime: 4 } },
+      "MEI does not report",
+    ],
+    [
+      {
+        ...simplesReformInvoice,
+        issuer: { ...invoice.issuer, taxRegime: 2 },
+        items: simplesReformInvoice.items.map((item) => ({
+          ...item,
+          icms: { cst: "40" as const },
+        })),
+      },
+      "gIBSSN not allowed",
+    ],
+    [
+      { ...reformInvoice, issuer: { ...reformInvoice.issuer, ibsCbsRegime: 1 } },
+      "requires CRT 1 or 2",
+    ],
+    [{ ...simplesReformInvoice, issuer: { ...invoice.issuer, ibsCbsRegime: 2 } }, "requires CRT 3"],
+    [{
+      ...simplesReformInvoice,
+      items: [simplesReformInvoice.items[0], invoice.items[1]],
+    }, "cAtivSN is required"],
+    [{
+      ...reformInvoice,
+      items: [{ ...reformInvoice.items[0], simplesActivity: "01" }, reformInvoice.items[1]],
+    }, "only for Simples"],
+  ];
+  for (const [input, message] of cases) {
+    await assertRejects(() => buildConsumerInvoice(input, options), Error, message);
+  }
 });

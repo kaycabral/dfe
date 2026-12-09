@@ -5,7 +5,7 @@ import { signElement } from "../signature.ts";
 import { consumerLookup, stateInfo } from "../states.ts";
 import { el, opt, serialize, type XmlElement } from "../xml.ts";
 import { qrCodeUrl, type QrCodeVersion } from "./qrcode.ts";
-import { ibsCbsTotal, type ItemIbsCbs, itemIbsCbs } from "./ibs-cbs.ts";
+import { assertReformRegime, ibsCbsTotal, type ItemIbsCbs, itemIbsCbs } from "./ibs-cbs.ts";
 import { assertIcmsMatchesRegime, type ItemTaxes, itemTaxes, money } from "./taxes.ts";
 import type {
   Address,
@@ -314,6 +314,7 @@ function validate(invoice: ConsumerInvoice): void {
     }
     assertIcmsMatchesRegime(item.icms, invoice.issuer.taxRegime, item.code);
   }
+  assertReformRegime(invoice.issuer, invoice.items);
   const total = sum(invoice.items.map((item) => {
     const { grossCents, discountCents } = lineAmounts(item);
     return grossCents - discountCents;
