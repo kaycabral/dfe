@@ -447,10 +447,13 @@ function itemElement(
       el("qCom", quantity),
       el("vUnCom", unitPrice),
       el("vProd", money(amounts.grossCents)),
-      el("cEANTrib", gtin),
-      el("uTrib", item.unit),
-      el("qTrib", quantity),
-      el("vUnTrib", unitPrice),
+      el("cEANTrib", item.taxUnit?.gtin ?? gtin),
+      el("uTrib", item.taxUnit?.unit ?? item.unit),
+      el("qTrib", item.taxUnit ? item.taxUnit.quantity.toFixed(4) : quantity),
+      el(
+        "vUnTrib",
+        item.taxUnit ? (amounts.grossCents / 100 / item.taxUnit.quantity).toFixed(10) : unitPrice,
+      ),
       amounts.discountCents > 0 && el("vDesc", money(amounts.discountCents)),
       el("indTot", 1),
       opt("cAtivSN", item.simplesActivity),
@@ -499,6 +502,14 @@ function validate(document: Document, destination: 1 | 2): void {
       throw new Error(`Item ${item.code}: CFOP ${item.cfop} must start with ${cfopDigit} here`);
     }
     if (!(item.quantity > 0)) throw new Error(`Invalid quantity for item ${item.code}`);
+    if (item.taxUnit && !(item.taxUnit.quantity > 0)) {
+      throw new Error(`Invalid taxable quantity for item ${item.code}`);
+    }
+    if (item.gtin?.startsWith("2")) {
+      throw new Error(
+        `Item ${item.code}: in-store codes (prefix 2) are not GTINs; leave gtin empty`,
+      );
+    }
     if (item.cest !== undefined && !/^\d{7}$/.test(item.cest)) {
       throw new Error(`Invalid CEST for item ${item.code}`);
     }

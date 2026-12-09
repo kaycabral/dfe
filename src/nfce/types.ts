@@ -186,6 +186,17 @@ export interface Item {
   readonly quantity: number;
   readonly unitPriceCents: number;
   readonly discountCents?: number;
+  /**
+   * Taxable unit (`uTrib`/`qTrib`) when it differs from the commercial one,
+   * e.g. a box of 12 sold as "CX" but taxed per "UN".
+   */
+  readonly taxUnit?: {
+    readonly unit: string;
+    /** Up to 4 decimal places. */
+    readonly quantity: number;
+    /** GTIN of the taxable unit, when different. */
+    readonly gtin?: string;
+  };
   readonly icms: Icms;
   readonly pis: PisCofins;
   readonly cofins: PisCofins;
