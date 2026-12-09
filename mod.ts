@@ -56,3 +56,4 @@ export { renderDanfe } from "./src/nfce/danfe.ts";
 export { qrCodeUrl, type QrCodeVersion } from "./src/nfce/qrcode.ts";
 export type * from "./src/nfce/types.ts";
 export { isValidStateRegistration, STATE_REGISTRATION_STATES } from "./src/state-registration.ts";
+export { IBS_CBS_RATES_2026 } from "./src/nfce/ibs-cbs.ts";

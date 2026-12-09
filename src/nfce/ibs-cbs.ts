@@ -1,0 +1,135 @@
+import { el, type XmlElement } from "../xml.ts";
+import { money, percentOf } from "./taxes.ts";
+import type { IbsCbs } from "./types.ts";
+
+/**
+ * Test-year rates (2026) set by LC 214/2025: CBS 0.9% and state IBS 0.1%.
+ * They are informative and not charged; NT 2025.002 requires the group from
+ * normal-regime issuers.
+ */
+export const IBS_CBS_RATES_2026 = { state: 0.1, city: 0, cbs: 0.9 } as const;
+
+export interface ItemIbsCbs {
+  readonly element: XmlElement | null;
+  readonly baseCents: number;
+  readonly stateCents: number;
+  readonly cityCents: number;
+  readonly cbsCents: number;
+  readonly simplesIbsCents: number;
+  readonly simplesCbsCents: number;
+  readonly hasRegular: boolean;
+  readonly hasSimples: boolean;
+}
+
+const EMPTY: ItemIbsCbs = {
+  element: null,
+  baseCents: 0,
+  stateCents: 0,
+  cityCents: 0,
+  cbsCents: 0,
+  simplesIbsCents: 0,
+  simplesCbsCents: 0,
+  hasRegular: false,
+  hasSimples: false,
+};
+
+function rate(value: number): string {
+  return value.toFixed(4);
+}
+
+/**
+ * Builds the item `IBSCBS` group. `baseCents` is the item value without
+ * ICMS, PIS and COFINS, as the transition rules exclude them from the base.
+ */
+export function itemIbsCbs(ibsCbs: IbsCbs | undefined, baseCents: number): ItemIbsCbs {
+  if (!ibsCbs) return EMPTY;
+  if (!/^\d{3}$/.test(ibsCbs.cst)) throw new Error(`Invalid IBS/CBS CST ${ibsCbs.cst}`);
+  if (!/^\d{6}$/.test(ibsCbs.classification)) {
+    throw new Error(`Invalid cClassTrib ${ibsCbs.classification}`);
+  }
+  const rates = ibsCbs.rates;
+  const stateCents = rates ? percentOf(baseCents, rates.state) : 0;
+  const cityCents = rates ? percentOf(baseCents, rates.city) : 0;
+  const cbsCents = rates ? percentOf(baseCents, rates.cbs) : 0;
+  const simples = ibsCbs.simples;
+  const simplesIbsCents = simples?.ibsRate === undefined
+    ? 0
+    : percentOf(baseCents, simples.ibsRate);
+  const simplesCbsCents = simples ? percentOf(baseCents, simples.cbsRate) : 0;
+
+  const element = el(
+    "IBSCBS",
+    el("CST", ibsCbs.cst),
+    el("cClassTrib", ibsCbs.classification),
+    rates && el(
+      "gIBSCBS",
+      el("vBC", money(baseCents)),
+      el("gIBSUF", el("pIBSUF", rate(rates.state)), el("vIBSUF", money(stateCents))),
+      el("gIBSMun", el("pIBSMun", rate(rates.city)), el("vIBSMun", money(cityCents))),
+      el("vIBS", money(stateCents + cityCents)),
+      el("gCBS", el("pCBS", rate(rates.cbs)), el("vCBS", money(cbsCents))),
+    ),
+    simples && el(
+      "gTribSN",
+      simples.ibsRate !== undefined &&
+        el("gIBSSN", el("pIBSSN", rate(simples.ibsRate)), el("vIBSSN", money(simplesIbsCents))),
+      el("gCBSSN", el("pCBSSN", rate(simples.cbsRate)), el("vCBSSN", money(simplesCbsCents))),
+    ),
+  );
+  return {
+    element,
+    baseCents: rates ? baseCents : 0,
+    stateCents,
+    cityCents,
+    cbsCents,
+    simplesIbsCents,
+    simplesCbsCents,
+    hasRegular: rates !== undefined,
+    hasSimples: simples !== undefined,
+  };
+}
+
+/** Builds `IBSCBSTot`, or null when no item carries the group. */
+export function ibsCbsTotal(items: readonly ItemIbsCbs[]): XmlElement | null {
+  if (!items.some((item) => item.element)) return null;
+  const total = (pick: (item: ItemIbsCbs) => number) =>
+    money(items.reduce((sum, item) => sum + pick(item), 0));
+  const zero = money(0);
+  const regular = items.some((item) => item.hasRegular);
+  const simples = items.some((item) => item.hasSimples);
+  return el(
+    "IBSCBSTot",
+    el("vBCIBSCBS", total((item) => item.baseCents)),
+    regular && el(
+      "gIBS",
+      el(
+        "gIBSUF",
+        el("vDif", zero),
+        el("vDevTrib", zero),
+        el("vIBSUF", total((item) => item.stateCents)),
+      ),
+      el(
+        "gIBSMun",
+        el("vDif", zero),
+        el("vDevTrib", zero),
+        el("vIBSMun", total((item) => item.cityCents)),
+      ),
+      el("vIBS", total((item) => item.stateCents + item.cityCents)),
+      el("vCredPres", zero),
+      el("vCredPresCondSus", zero),
+    ),
+    regular && el(
+      "gCBS",
+      el("vDif", zero),
+      el("vDevTrib", zero),
+      el("vCBS", total((item) => item.cbsCents)),
+      el("vCredPres", zero),
+      el("vCredPresCondSus", zero),
+    ),
+    simples && el(
+      "gTribSN",
+      el("vIBSSN", total((item) => item.simplesIbsCents)),
+      el("vCBSSN", total((item) => item.simplesCbsCents)),
+    ),
+  );
+}

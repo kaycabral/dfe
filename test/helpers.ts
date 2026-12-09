@@ -1,4 +1,5 @@
 import { loadCertificate } from "../src/certificate.ts";
+import { IBS_CBS_RATES_2026 } from "../src/nfce/ibs-cbs.ts";
 import type { ConsumerInvoice } from "../src/nfce/types.ts";
 
 export const certificate = await loadCertificate(
@@ -90,5 +91,24 @@ export const simplesStInvoice: ConsumerInvoice = {
         retained: { baseCents: 7000, rate: 20, substituteCents: 500, amountCents: 900 },
       },
     },
+  ],
+};
+
+const full = { cst: "000", classification: "000001", rates: IBS_CBS_RATES_2026 };
+
+export const reformInvoice: ConsumerInvoice = {
+  ...normalInvoice,
+  items: normalInvoice.items.map((item) => ({ ...item, ibsCbs: full })),
+};
+
+export const simplesReformInvoice: ConsumerInvoice = {
+  ...invoice,
+  items: [
+    {
+      ...invoice.items[0],
+      simplesActivity: "01",
+      ibsCbs: { cst: "000", classification: "000001", simples: { ibsRate: 0.1, cbsRate: 0.9 } },
+    },
+    invoice.items[1],
   ],
 };
