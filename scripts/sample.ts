@@ -29,6 +29,29 @@ const options = {
 };
 
 const samples = {
+  "retail-weighed": await buildConsumerInvoice({
+    ...invoice,
+    items: [
+      {
+        ...invoice.items[0],
+        unit: "KG",
+        quantity: 0.247,
+        unitPriceCents: 4990,
+        gtin: undefined,
+        discountCents: 0,
+      },
+      {
+        ...invoice.items[0],
+        code: "CX12",
+        unit: "CX",
+        quantity: 1,
+        unitPriceCents: 2400,
+        discountCents: 0,
+        taxUnit: { unit: "UN", quantity: 12 },
+      },
+    ],
+    payments: [{ method: "01", amountCents: 3633 }],
+  }, options),
   "with-buyer": await buildConsumerInvoice({
     ...invoice,
     buyer: { taxId: "12345678909", name: "Cliente" },

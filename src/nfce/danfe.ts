@@ -52,6 +52,19 @@ export function renderDanfe(nfeProc: string): string {
     `<tr><td>${esc(PAYMENT_LABELS[textOf(payment, "tPag") ?? ""] ?? textOf(payment, "xPag"))}` +
     `</td><td class="r">${brl(textOf(payment, "vPag"))}</td></tr>`
   );
+  const reform = innerOf(nfeProc, "IBSCBSTot");
+  const ibs = reform && textOf(innerOf(reform, "gIBS") ?? "", "vIBS");
+  const cbs = reform && textOf(innerOf(reform, "gCBS") ?? "", "vCBS");
+  const totalTaxes = textOf(total, "vTotTrib");
+  const taxRows = [
+    totalTaxes && Number(totalTaxes) > 0
+      ? `<tr><td>Tributos totais incidentes (Lei 12.741/2012) R$</td><td class="r">${
+        brl(totalTaxes)
+      }</td></tr>`
+      : "",
+    ibs ? `<tr><td>IBS R$</td><td class="r">${brl(ibs)}</td></tr>` : "",
+    cbs ? `<tr><td>CBS R$</td><td class="r">${brl(cbs)}</td></tr>` : "",
+  ].filter(Boolean);
   const change = textOf(nfeProc, "vTroco");
   const discount = Number(textOf(total, "vDesc") ?? 0);
   const buyerId = dest && (textOf(dest, "CPF") ?? textOf(dest, "CNPJ"));
@@ -100,6 +113,7 @@ ${discount > 0 ? `<tr><td>Desconto R$</td><td class="r">${brl(String(discount))}
 ${payments.join("\n")}
 ${change ? `<tr><td>Troco R$</td><td class="r">${brl(change)}</td></tr>` : ""}
 </table></section>
+${taxRows.length ? `<section><table>${taxRows.join("\n")}</table></section>` : ""}
 <section class="c">
 <p class="b">Consulte pela Chave de Acesso em</p>
 <p>${esc(textOf(nfeProc, "urlChave"))}</p>

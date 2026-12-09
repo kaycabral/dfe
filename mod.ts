@@ -73,6 +73,12 @@ export {
 } from "./src/nfce/events.ts";
 export { renderDanfe } from "./src/nfce/danfe.ts";
 export { renderDanfeA4 } from "./src/nfce/danfe-a4.ts";
+export {
+  parseScaleLabel,
+  type ScaleLabel,
+  type ScaleLabelLayout,
+  weightFromPrice,
+} from "./src/nfce/scale.ts";
 export { code128cSvg } from "./src/nfce/barcode.ts";
 export { qrCodeUrl, type QrCodeVersion } from "./src/nfce/qrcode.ts";
 export type * from "./src/nfce/types.ts";
