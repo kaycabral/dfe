@@ -1,0 +1,329 @@
+import { buildAccessKey, randomCode } from "../access-key.ts";
+import type { Certificate } from "../certificate.ts";
+import { formatDateTime } from "../datetime.ts";
+import { signElement } from "../signature.ts";
+import { stateConfig } from "../states.ts";
+import { el, opt, serialize, type XmlElement } from "../xml.ts";
+import { qrCodeUrl, type QrCodeVersion } from "./qrcode.ts";
+import type {
+  Address,
+  Buyer,
+  ConsumerInvoice,
+  CscToken,
+  Environment,
+  Issuer,
+  Item,
+  Payment,
+  PisCofins,
+  TechnicalContact,
+} from "./types.ts";
+
+export const NFE_NAMESPACE = "http://www.portalfiscal.inf.br/nfe";
+const LAYOUT_VERSION = "4.00";
+const MODEL = 65;
+/** Mandatory texts in homologation: first item description and buyer name. */
+const HOMOLOGATION_TEXT = "NOTA FISCAL EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL";
+const HOMOLOGATION_BUYER = "NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL";
+
+export interface BuildOptions {
+  readonly environment: Environment;
+  readonly certificate: Certificate;
+  readonly software: { readonly name: string; readonly version: string };
+  readonly qrCodeVersion?: QrCodeVersion;
+  /** Required for QR Code v2. */
+  readonly csc?: CscToken;
+  readonly technicalContact?: TechnicalContact;
+}
+
+export interface BuiltInvoice {
+  readonly accessKey: string;
+  /** Signed `<NFe>` element, canonical XML. */
+  readonly xml: string;
+  readonly totalCents: number;
+  readonly qrCodeUrl: string;
+  readonly lookupUrl: string;
+  readonly issuedAt: string;
+}
+
+/** Builds and signs an NFC-e (model 65, layout 4.00). */
+export async function buildConsumerInvoice(
+  invoice: ConsumerInvoice,
+  options: BuildOptions,
+): Promise<BuiltInvoice> {
+  validate(invoice);
+  const state = stateConfig(invoice.issuer.address.state);
+  const endpoints = state.nfce[options.environment];
+  const environmentCode = options.environment === "production" ? 1 : 2;
+  const emissionType = 1;
+
+  const issuedAt = formatDateTime(invoice.issuedAt, state.utcOffsetMinutes);
+  const code = randomCode(invoice.number);
+  const accessKey = buildAccessKey({
+    stateCode: state.code,
+    issuedAt,
+    cnpj: invoice.issuer.cnpj,
+    model: MODEL,
+    series: invoice.series,
+    number: invoice.number,
+    emissionType,
+    randomCode: code,
+  });
+
+  const lines = invoice.items.map(lineAmounts);
+  const productsCents = sum(lines.map((line) => line.grossCents));
+  const discountCents = sum(lines.map((line) => line.discountCents));
+  const totalCents = productsCents - discountCents;
+  const homologation = environmentCode === 2;
+
+  const infNFe = el(
+    "infNFe",
+    { Id: `NFe${accessKey}`, versao: LAYOUT_VERSION },
+    el(
+      "ide",
+      el("cUF", state.code),
+      el("cNF", code),
+      el("natOp", invoice.operation ?? "VENDA"),
+      el("mod", MODEL),
+      el("serie", invoice.series),
+      el("nNF", invoice.number),
+      el("dhEmi", issuedAt),
+      el("tpNF", 1),
+      el("idDest", 1),
+      el("cMunFG", invoice.issuer.address.cityCode),
+      el("tpImp", 4),
+      el("tpEmis", emissionType),
+      el("cDV", accessKey[43]),
+      el("tpAmb", environmentCode),
+      el("finNFe", 1),
+      el("indFinal", 1),
+      el("indPres", 1),
+      el("procEmi", 0),
+      el("verProc", `${options.software.name} ${options.software.version}`.slice(0, 20)),
+    ),
+    issuerElement(invoice.issuer),
+    invoice.buyer && buyerElement(invoice.buyer, homologation),
+    invoice.items.map((item, index) =>
+      itemElement(item, index, lines[index], homologation && index === 0)
+    ),
+    el(
+      "total",
+      el(
+        "ICMSTot",
+        ...[
+          ["vBC", 0],
+          ["vICMS", 0],
+          ["vICMSDeson", 0],
+          ["vFCP", 0],
+          ["vBCST", 0],
+          ["vST", 0],
+          ["vFCPST", 0],
+          ["vFCPSTRet", 0],
+          ["vProd", productsCents],
+          ["vFrete", 0],
+          ["vSeg", 0],
+          ["vDesc", discountCents],
+          ["vII", 0],
+          ["vIPI", 0],
+          ["vIPIDevol", 0],
+          ["vPIS", 0],
+          ["vCOFINS", 0],
+          ["vOutro", 0],
+          ["vNF", totalCents],
+        ].map(([name, cents]) => el(name as string, money(cents as number))),
+      ),
+    ),
+    el("transp", el("modFrete", 9)),
+    el(
+      "pag",
+      invoice.payments.map(paymentElement),
+      invoice.changeCents ? el("vTroco", money(invoice.changeCents)) : null,
+    ),
+    invoice.additionalInfo && el("infAdic", el("infCpl", invoice.additionalInfo)),
+    options.technicalContact && technicalContactElement(options.technicalContact),
+  );
+
+  const signature = await signElement(infNFe, NFE_NAMESPACE, options.certificate);
+  const qrCode = await qrCodeUrl({
+    baseUrl: endpoints.qrCodeUrl,
+    accessKey,
+    environmentCode,
+    version: options.qrCodeVersion ?? 3,
+    csc: options.csc,
+  });
+
+  const nfe = el(
+    "NFe",
+    { xmlns: NFE_NAMESPACE },
+    infNFe,
+    el("infNFeSupl", el("qrCode", qrCode), el("urlChave", endpoints.lookupUrl)),
+    signature,
+  );
+
+  return {
+    accessKey,
+    xml: serialize(nfe),
+    totalCents,
+    qrCodeUrl: qrCode,
+    lookupUrl: endpoints.lookupUrl,
+    issuedAt,
+  };
+}
+
+interface LineAmounts {
+  readonly grossCents: number;
+  readonly discountCents: number;
+}
+
+function lineAmounts(item: Item): LineAmounts {
+  return {
+    grossCents: Math.round(item.quantity * item.unitPriceCents),
+    discountCents: item.discountCents ?? 0,
+  };
+}
+
+function issuerElement(issuer: Issuer): XmlElement {
+  return el(
+    "emit",
+    el("CNPJ", issuer.cnpj),
+    el("xNome", issuer.legalName),
+    opt("xFant", issuer.tradeName),
+    addressElement("enderEmit", issuer.address),
+    el("IE", issuer.stateRegistration),
+    el("CRT", issuer.taxRegime),
+  );
+}
+
+function addressElement(name: string, address: Address): XmlElement {
+  return el(
+    name,
+    el("xLgr", address.street),
+    el("nro", address.number),
+    opt("xCpl", address.complement),
+    el("xBairro", address.district),
+    el("cMun", address.cityCode),
+    el("xMun", address.cityName),
+    el("UF", address.state),
+    el("CEP", address.postalCode),
+    el("cPais", "1058"),
+    el("xPais", "BRASIL"),
+    opt("fone", address.phone),
+  );
+}
+
+function buyerElement(buyer: Buyer, homologation: boolean): XmlElement {
+  return el(
+    "dest",
+    el(buyer.taxId.length === 11 ? "CPF" : "CNPJ", buyer.taxId),
+    opt("xNome", homologation ? HOMOLOGATION_BUYER : buyer.name),
+    el("indIEDest", 9),
+  );
+}
+
+function itemElement(
+  item: Item,
+  index: number,
+  amounts: LineAmounts,
+  homologationLabel: boolean,
+): XmlElement {
+  const gtin = item.gtin ?? "SEM GTIN";
+  const quantity = item.quantity.toFixed(4);
+  const unitPrice = money(item.unitPriceCents);
+  return el(
+    "det",
+    { nItem: String(index + 1) },
+    el(
+      "prod",
+      el("cProd", item.code),
+      el("cEAN", gtin),
+      el("xProd", homologationLabel ? HOMOLOGATION_TEXT : item.description),
+      el("NCM", item.ncm),
+      opt("CEST", item.cest),
+      el("CFOP", item.cfop),
+      el("uCom", item.unit),
+      el("qCom", quantity),
+      el("vUnCom", unitPrice),
+      el("vProd", money(amounts.grossCents)),
+      el("cEANTrib", gtin),
+      el("uTrib", item.unit),
+      el("qTrib", quantity),
+      el("vUnTrib", unitPrice),
+      amounts.discountCents > 0 && el("vDesc", money(amounts.discountCents)),
+      el("indTot", 1),
+    ),
+    el(
+      "imposto",
+      el("ICMS", el("ICMSSN102", el("orig", 0), el("CSOSN", item.icms.csosn))),
+      pisCofinsElement("PIS", item.pis),
+      pisCofinsElement("COFINS", item.cofins),
+    ),
+  );
+}
+
+const NON_TAXED_CST = new Set(["04", "05", "06", "07", "08", "09"]);
+
+/** Zero-rated PIS/COFINS, the usual case for Simples Nacional issuers. */
+function pisCofinsElement(tax: "PIS" | "COFINS", { cst }: PisCofins): XmlElement {
+  if (NON_TAXED_CST.has(cst)) return el(tax, el(`${tax}NT`, el("CST", cst)));
+  if (Number(cst) >= 49) {
+    return el(
+      tax,
+      el(
+        `${tax}Outr`,
+        el("CST", cst),
+        el("vBC", "0.00"),
+        el(`p${tax}`, "0.0000"),
+        el(`v${tax}`, "0.00"),
+      ),
+    );
+  }
+  throw new Error(`${tax} CST ${cst} is not supported yet`);
+}
+
+/** Methods that require the `card` group (SEFAZ rule 391: cards and PIX). */
+const CARD_METHODS = new Set(["03", "04", "17"]);
+
+function paymentElement(payment: Payment): XmlElement {
+  return el(
+    "detPag",
+    el("tPag", payment.method),
+    payment.method === "99" && el("xPag", payment.description ?? "Outros"),
+    el("vPag", money(payment.amountCents)),
+    CARD_METHODS.has(payment.method) && el("card", el("tpIntegra", 2)),
+  );
+}
+
+function technicalContactElement(contact: TechnicalContact): XmlElement {
+  return el(
+    "infRespTec",
+    el("CNPJ", contact.cnpj),
+    el("xContato", contact.name),
+    el("email", contact.email),
+    el("fone", contact.phone),
+  );
+}
+
+function validate(invoice: ConsumerInvoice): void {
+  if (invoice.items.length === 0) throw new Error("Invoice has no items");
+  if (invoice.items.length > 990) throw new Error("Invoice exceeds 990 items");
+  for (const item of invoice.items) {
+    if (!/^\d{8}$/.test(item.ncm)) throw new Error(`Invalid NCM for item ${item.code}`);
+    if (!/^\d{4}$/.test(item.cfop)) throw new Error(`Invalid CFOP for item ${item.code}`);
+    if (!(item.quantity > 0)) throw new Error(`Invalid quantity for item ${item.code}`);
+  }
+  const total = sum(invoice.items.map((item) => {
+    const { grossCents, discountCents } = lineAmounts(item);
+    return grossCents - discountCents;
+  }));
+  const paid = sum(invoice.payments.map((payment) => payment.amountCents));
+  if (paid - (invoice.changeCents ?? 0) !== total) {
+    throw new Error(`Payments (${paid}) minus change do not match the total (${total})`);
+  }
+}
+
+function money(cents: number): string {
+  return (cents / 100).toFixed(2);
+}
+
+function sum(values: readonly number[]): number {
+  return values.reduce((total, value) => total + value, 0);
+}
