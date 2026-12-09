@@ -1,46 +1,53 @@
 # dfe
 
-Brazilian electronic fiscal documents (DF-e) for TypeScript.
+Documentos fiscais eletrônicos brasileiros (DF-e) em TypeScript.
 
-Build, sign and transmit **NFC-e** (model 65, layout 4.00) to SEFAZ with no native dependencies, no
-Java and no OpenSSL binary. Runs on **Deno** and **Supabase Edge Functions** using WebCrypto and
-`Deno.createHttpClient` for mutual TLS.
+Monta, assina e transmite **NFC-e** (modelo 65, leiaute 4.00) para a SEFAZ sem dependências nativas,
+sem Java e sem binário do OpenSSL. Roda em **Deno** e em **Supabase Edge Functions**, com WebCrypto
+e `Deno.createHttpClient` para o TLS mútuo.
 
-> Status: early. NFC-e for **AM** (Amazonas). The core is state-agnostic; adding a state is a data
-> change in [`src/states.ts`](src/states.ts).
+> Status: inicial, integrado ao [Oilio](https://oilio.com.br). Os endereços dos 27 estados já estão
+> mapeados; a homologação em cada autorizador está em andamento.
 
-## Features
+## Recursos
 
-- NFC-e builder with typed input (money in cents, no float drift).
-- Canonical XML output signed with XMLDSig (enveloped, C14N, RSA-SHA1) — validated against the
-  official schemas (PL_010i) and verified with `xmlsec1`.
-- QR Code v3 (default) and v2 (CSC).
-- SEFAZ client: service status, synchronous authorization, protocol query and cancellation (event
-  110111). Returns the `nfeProc` / `procEventoNFe` files you must keep.
-- DANFE NFC-e (80mm) as printable HTML with inline SVG QR Code.
-- A1 certificate (`.pfx`) loaded from memory; ICP-Brasil roots bundled.
+- Montagem da NFC-e com entrada tipada (dinheiro em centavos, sem erro de ponto flutuante).
+- XML canônico assinado com XMLDSig (enveloped, C14N, RSA-SHA1), validado contra os schemas oficiais
+  (PL_010i) e conferido com `xmlsec1` no CI.
+- QR Code v3 (padrão) e v2 (com CSC).
+- Cliente SEFAZ: status do serviço, autorização síncrona, consulta de protocolo e cancelamento
+  (evento 110111). Devolve o `nfeProc` / `procEventoNFe` que precisam ser guardados.
+- DANFE NFC-e (80mm) em HTML para impressão, com QR Code em SVG.
+- Certificado A1 (`.pfx`) carregado da memória; raízes ICP-Brasil embutidas.
+- Endereços da SEFAZ dos **27 estados**, NF-e e NFC-e, produção e homologação, com o autorizador de
+  cada um (SEFAZ própria, SVRS ou SVAN), contingência SVC e Ambiente Nacional.
+- Validação da **Inscrição Estadual** dos 27 estados.
+- ICMS do Simples Nacional (CSOSN 101, 102, 103, 300, 400, 500, 900) e do regime normal (CST 00, 20,
+  40, 41, 50, 60, 90), ICMS-ST retido anteriormente, CEST e PIS/COFINS com alíquota.
+- Modo de teste local: `createFakeSefaz()` e `createTestCertificate()` simulam a SEFAZ e o
+  certificado, sem bater em servidor real.
 
-## Usage
+## Uso
 
 ```ts
 import { createDenoFetch, loadCertificate, NfceClient, renderDanfe } from "jsr:@cbrl/dfe";
 
 const certificate = await loadCertificate(pfxBytes, pfxPassword);
-const fetch = createDenoFetch(certificate); // mTLS + ICP-Brasil roots
+const fetch = createDenoFetch(certificate); // mTLS + raízes ICP-Brasil
 
 const nfce = new NfceClient({
   state: "AM",
   environment: "homologation",
   certificate,
   fetch,
-  software: { name: "my-pos", version: "1.0.0" },
+  software: { name: "meu-pdv", version: "1.0.0" },
 });
 
 const result = await nfce.authorize({
   issuer: {
     cnpj: "11222333000181",
     legalName: "EMPRESA LTDA",
-    stateRegistration: "053456789",
+    stateRegistration: "053456785",
     taxRegime: 1, // Simples Nacional
     address: {
       street: "Rua A",
@@ -71,32 +78,39 @@ const result = await nfce.authorize({
 });
 
 if (result.status === "authorized") {
-  const html = renderDanfe(result.xml); // print on an 80mm thermal printer
+  const html = renderDanfe(result.xml); // imprimir na térmica de 80mm
 }
 ```
 
-## Scope
+Regime normal: `icms: { cst: "00", rate: 20 }`, `pis: { cst: "01", rate: 1.65 }`. Alíquotas são
+percentuais com até 4 casas.
 
-| Area                                     | Status  |
-| ---------------------------------------- | ------- |
-| NFC-e authorization, query, cancel (AM)  | ✅      |
-| DANFE NFC-e 80mm (HTML)                  | ✅      |
-| Simples Nacional (CSOSN 102/103/300/400) | ✅      |
-| Offline contingency (`tpEmis=9`)         | planned |
-| Tax reform group (IBS/CBS, NT 2025.002)  | planned |
-| Normal regime ICMS, ST                   | planned |
-| NF-e (model 55), other states            | planned |
+## Escopo
 
-## Development
+| Área                                                 | Status       |
+| ---------------------------------------------------- | ------------ |
+| NFC-e: autorização, consulta, cancelamento           | ✅           |
+| DANFE NFC-e 80mm (HTML)                              | ✅           |
+| Endereços dos 27 estados (NF-e e NFC-e)              | ✅           |
+| Inscrição Estadual dos 27 estados                    | ✅           |
+| ICMS Simples e regime normal, ST retida, PIS/COFINS  | ✅           |
+| Homologação em cada autorizador                      | em andamento |
+| Reforma tributária (IBS/CBS, NT 2025.002 e 2026.005) | planejado    |
+| NF-e (modelo 55), CC-e, contingência SVC, DIFAL      | planejado    |
+| Contingência offline da NFC-e (`tpEmis=9`)           | planejado    |
+| Inutilização de numeração                            | planejado    |
+| NFS-e Padrão Nacional                                | planejado    |
+
+## Desenvolvimento
 
 ```sh
-deno task check   # fmt, lint, type check and tests
-deno run --allow-read --allow-write scripts/sample.ts ./out   # sample XMLs for xmllint
+deno task check   # fmt, lint, type check e testes
+deno run --allow-read --allow-write scripts/sample.ts ./out   # XMLs de exemplo para o xmllint
 ```
 
-Field names are in English; official fiscal terms keep their Portuguese names (`cfop`, `ncm`,
-`csosn`, `danfe`, tag names).
+Nomes de campos em inglês; termos fiscais oficiais mantêm o nome em português (`cfop`, `ncm`,
+`csosn`, `danfe`, nomes das tags).
 
-## License
+## Licença
 
 MIT

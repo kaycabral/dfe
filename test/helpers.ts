@@ -56,3 +56,39 @@ export const invoice: ConsumerInvoice = {
   ],
   payments: [{ method: "17", amountCents: 17900 }],
 };
+
+/** Normal regime (CRT 3): taxed, reduced base and PIS/COFINS with rates. */
+export const normalInvoice: ConsumerInvoice = {
+  ...invoice,
+  issuer: { ...invoice.issuer, taxRegime: 3 },
+  items: [
+    {
+      ...invoice.items[0],
+      icms: { cst: "00", rate: 20 },
+      pis: { cst: "01", rate: 1.65 },
+      cofins: { cst: "01", rate: 7.6 },
+    },
+    {
+      ...invoice.items[1],
+      icms: { cst: "20", rate: 20, baseReduction: 50, origin: 1 },
+      pis: { cst: "01", rate: 1.65 },
+      cofins: { cst: "01", rate: 7.6 },
+    },
+  ],
+};
+
+/** Simples Nacional with credit (101) and ICMS-ST withheld earlier (500, with CEST). */
+export const simplesStInvoice: ConsumerInvoice = {
+  ...invoice,
+  items: [
+    { ...invoice.items[0], icms: { csosn: "101", creditRate: 2.56 } },
+    {
+      ...invoice.items[1],
+      cest: "1000300",
+      icms: {
+        csosn: "500",
+        retained: { baseCents: 7000, rate: 20, substituteCents: 500, amountCents: 900 },
+      },
+    },
+  ],
+};

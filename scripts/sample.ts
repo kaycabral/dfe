@@ -5,7 +5,7 @@
  *   xmllint --noout --schema <PL>/NFe/nfe_v4.00.xsd <output-dir>/*.xml
  */
 import { buildConsumerInvoice } from "../mod.ts";
-import { certificate, invoice } from "../test/helpers.ts";
+import { certificate, invoice, normalInvoice, simplesStInvoice } from "../test/helpers.ts";
 
 const [outputDir = "."] = Deno.args;
 const options = {
@@ -34,6 +34,8 @@ const samples = {
     { ...invoice, payments: [{ method: "01", amountCents: 20000 }], changeCents: 2100 },
     options,
   ),
+  "normal-regime": await buildConsumerInvoice(normalInvoice, options),
+  "simples-credit-st": await buildConsumerInvoice(simplesStInvoice, options),
 };
 
 for (const [name, built] of Object.entries(samples)) {

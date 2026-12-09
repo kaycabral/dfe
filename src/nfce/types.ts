@@ -43,14 +43,99 @@ export interface Buyer {
   readonly name?: string;
 }
 
-/** ICMS for Simples Nacional issuers (`ICMSSN102`: CSOSN 102, 103, 300, 400). */
-export interface IcmsSimples {
+/** Merchandise origin (`orig`): 0 domestic, 1-8 imported or import content. */
+export type Origin = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+
+/** ICMS-ST already withheld earlier in the chain (CSOSN 500 / CST 60). */
+export interface RetainedSt {
+  /** `vBCSTRet`. */
+  readonly baseCents: number;
+  /** `pST`, final consumer rate including FCP, in percent. */
+  readonly rate: number;
+  /** `vICMSSubstituto`: the substitute's own ICMS. */
+  readonly substituteCents?: number;
+  /** `vICMSSTRet`. */
+  readonly amountCents: number;
+}
+
+/** Rates are percentages with up to 4 decimals (18 means 18%). */
+interface IcmsBase {
+  readonly origin?: Origin;
+}
+
+/** Simples Nacional / MEI (CRT 1 or 4), no credit: CSOSN 102, 103, 300, 400. */
+export interface IcmsSimples extends IcmsBase {
   readonly csosn: "102" | "103" | "300" | "400";
 }
 
-/** PIS/COFINS treatment, by CST. Simples Nacional issuers usually use "49" or "99". */
+/** Simples Nacional with ICMS credit for the buyer (CSOSN 101). */
+export interface IcmsSimplesCredit extends IcmsBase {
+  readonly csosn: "101";
+  readonly creditRate: number;
+}
+
+/** Simples Nacional, ICMS-ST withheld earlier (CSOSN 500). */
+export interface IcmsSimplesRetained extends IcmsBase {
+  readonly csosn: "500";
+  readonly retained?: RetainedSt;
+}
+
+/** Simples Nacional, other (CSOSN 900), optionally with own ICMS. */
+export interface IcmsSimplesOther extends IcmsBase {
+  readonly csosn: "900";
+  readonly rate?: number;
+  readonly baseReduction?: number;
+}
+
+/** Normal regime (CRT 2 or 3), fully taxed (CST 00). */
+export interface IcmsTaxed extends IcmsBase {
+  readonly cst: "00";
+  readonly rate: number;
+}
+
+/** Normal regime with base reduction (CST 20); `baseReduction` in percent. */
+export interface IcmsReduced extends IcmsBase {
+  readonly cst: "20";
+  readonly rate: number;
+  readonly baseReduction: number;
+}
+
+/** Normal regime exempt (40), not taxed (41) or suspended (50). */
+export interface IcmsExempt extends IcmsBase {
+  readonly cst: "40" | "41" | "50";
+}
+
+/** Normal regime, ICMS-ST withheld earlier (CST 60). */
+export interface IcmsRetained extends IcmsBase {
+  readonly cst: "60";
+  readonly retained?: RetainedSt;
+}
+
+/** Normal regime, other (CST 90), optionally with own ICMS. */
+export interface IcmsOther extends IcmsBase {
+  readonly cst: "90";
+  readonly rate?: number;
+  readonly baseReduction?: number;
+}
+
+export type Icms =
+  | IcmsSimples
+  | IcmsSimplesCredit
+  | IcmsSimplesRetained
+  | IcmsSimplesOther
+  | IcmsTaxed
+  | IcmsReduced
+  | IcmsExempt
+  | IcmsRetained
+  | IcmsOther;
+
+/**
+ * PIS/COFINS by CST: 01/02 taxed at `rate` percent of the item value,
+ * 04-09 not taxed, 49-99 other (zero unless `rate` is given).
+ */
 export interface PisCofins {
   readonly cst: string;
+  readonly rate?: number;
 }
 
 export interface Item {
@@ -70,7 +155,7 @@ export interface Item {
   readonly quantity: number;
   readonly unitPriceCents: number;
   readonly discountCents?: number;
-  readonly icms: IcmsSimples;
+  readonly icms: Icms;
   readonly pis: PisCofins;
   readonly cofins: PisCofins;
 }
