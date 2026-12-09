@@ -76,6 +76,21 @@ Deno.test("nfce: rejects payments that do not match the total", async () => {
   );
 });
 
+Deno.test("nfce: pix and card payments carry the card group (rule 391)", async () => {
+  for (const method of ["03", "04", "17"] as const) {
+    const built = await buildConsumerInvoice(
+      { ...invoice, payments: [{ method, amountCents: 17900 }] },
+      options,
+    );
+    assertMatch(built.xml, /<card><tpIntegra>2<\/tpIntegra><\/card>/);
+  }
+  const cash = await buildConsumerInvoice(
+    { ...invoice, payments: [{ method: "01", amountCents: 17900 }] },
+    options,
+  );
+  assert(!cash.xml.includes("<card>"));
+});
+
 Deno.test("nfce: accepts change on cash payments", async () => {
   const built = await buildConsumerInvoice(
     { ...invoice, payments: [{ method: "01", amountCents: 20000 }], changeCents: 2100 },

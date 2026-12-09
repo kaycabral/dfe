@@ -279,7 +279,8 @@ function pisCofinsElement(tax: "PIS" | "COFINS", { cst }: PisCofins): XmlElement
   throw new Error(`${tax} CST ${cst} is not supported yet`);
 }
 
-const CARD_METHODS = new Set(["03", "04"]);
+/** Methods that require the `card` group (SEFAZ rule 391: cards and PIX). */
+const CARD_METHODS = new Set(["03", "04", "17"]);
 
 function paymentElement(payment: Payment): XmlElement {
   return el(
