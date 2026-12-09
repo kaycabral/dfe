@@ -97,3 +97,25 @@ export {
   type TaxSituation,
   taxSituation,
 } from "./src/nfce/classification.ts";
+export {
+  buildDps,
+  buildEventRequest,
+  dpsId,
+  NFSE_NAMESPACE,
+  type NfseAddress,
+  type NfseEnvironment,
+  type NfseEvent,
+  type NfseIbsCbs,
+  type NfseParty,
+  type NfseProvider,
+  type ServiceInvoice,
+} from "./src/nfse/dps.ts";
+export {
+  gunzipBase64,
+  gzipBase64,
+  NfseClient,
+  type NfseClientOptions,
+  type NfseEventResult,
+  type NfseIssueResult,
+  type NfseMessage,
+} from "./src/nfse/client.ts";
