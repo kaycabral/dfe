@@ -72,6 +72,8 @@ export {
   voidingRequest,
 } from "./src/nfce/events.ts";
 export { renderDanfe } from "./src/nfce/danfe.ts";
+export { renderDanfeA4 } from "./src/nfce/danfe-a4.ts";
+export { code128cSvg } from "./src/nfce/barcode.ts";
 export { qrCodeUrl, type QrCodeVersion } from "./src/nfce/qrcode.ts";
 export type * from "./src/nfce/types.ts";
 export { isValidStateRegistration, STATE_REGISTRATION_STATES } from "./src/state-registration.ts";

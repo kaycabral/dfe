@@ -1,7 +1,7 @@
 import qrcode from "qrcode-generator";
 import { blocksOf, innerOf, textOf } from "../xml.ts";
 
-const PAYMENT_LABELS: Readonly<Record<string, string>> = {
+export const PAYMENT_LABELS: Readonly<Record<string, string>> = {
   "01": "Dinheiro",
   "02": "Cheque",
   "03": "Cartão de Crédito",
@@ -140,7 +140,7 @@ function qrSvg(content: string): string {
   return qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
 }
 
-function esc(value: string | undefined): string {
+export function esc(value: string | undefined): string {
   return (value ?? "")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
@@ -148,23 +148,23 @@ function esc(value: string | undefined): string {
     .replaceAll('"', "&quot;");
 }
 
-function brl(value: string | undefined): string {
+export function brl(value: string | undefined): string {
   return Number(value ?? 0).toLocaleString("pt-BR", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
 }
 
-function quantity(value: string | undefined): string {
+export function quantity(value: string | undefined): string {
   return Number(value ?? 0).toLocaleString("pt-BR", { maximumFractionDigits: 4 });
 }
 
-function cnpj(value: string | undefined): string {
+export function cnpj(value: string | undefined): string {
   return (value ?? "").replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5");
 }
 
 /** `2026-12-08T10:00:00-04:00` -> `08/12/2026 10:00:00` (issuer local time). */
-function dateTime(value: string | undefined): string {
+export function dateTime(value: string | undefined): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2}:\d{2})/.exec(value ?? "");
   return match ? `${match[3]}/${match[2]}/${match[1]} ${match[4]}` : "";
 }
