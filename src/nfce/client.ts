@@ -91,6 +91,11 @@ export interface ProtocolQueryResult {
   readonly authorizedAt?: string;
   /** Raw `<protNFe>`, to rebuild the `nfeProc` with `attachProtocol`. */
   readonly protocolXml?: string;
+  /**
+   * The registered cancellation (event 110111), when the invoice is cancelled:
+   * lets a caller that lost the answer of `cancel` record it afterwards.
+   */
+  readonly cancellation?: { readonly protocol: string; readonly xml: string };
 }
 
 export interface NfceClientOptions extends Omit<BuildOptions, "certificate"> {
@@ -226,11 +231,12 @@ abstract class SefazClient {
     const protocolXml = blocksOf(response, "protNFe")[0];
     const source = protocolXml ?? response;
     return {
-      code: Number(textOf(source, "cStat")),
-      message: textOf(source, "xMotivo") ?? "",
+      code: Number(textOf(response, "cStat") ?? textOf(source, "cStat")),
+      message: textOf(response, "xMotivo") ?? textOf(source, "xMotivo") ?? "",
       protocol: protocolXml && textOf(protocolXml, "nProt"),
       authorizedAt: protocolXml && textOf(protocolXml, "dhRecbto"),
       protocolXml,
+      cancellation: registeredCancellation(response),
     };
   }
 
@@ -388,6 +394,25 @@ function batchId(): string {
 }
 
 /** Drops namespace prefixes so a response fragment can be embedded as-is. */
+const CANCELLATION = "110111";
+
+function registeredCancellation(
+  response: string,
+): { protocol: string; xml: string } | undefined {
+  for (const block of blocksOf(response, "procEventoNFe")) {
+    const result = blocksOf(block, "retEvento")[0];
+    if (!result || textOf(result, "tpEvento") !== CANCELLATION) continue;
+    const protocol = textOf(result, "nProt");
+    if (!protocol || !EVENT_REGISTERED.has(Number(textOf(result, "cStat")))) continue;
+    const xml = withNamespace(block).replace(
+      /^<procEventoNFe(?![^>]*xmlns=)/,
+      `<procEventoNFe xmlns="${NFE_NAMESPACE}"`,
+    );
+    return { protocol, xml };
+  }
+  return undefined;
+}
+
 function withNamespace(fragment: string): string {
   return fragment.replace(/<(\/?)[\w-]+:/g, "<$1");
 }
