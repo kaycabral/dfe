@@ -118,3 +118,36 @@ function validParts() {
     randomCode: "00000002",
   };
 }
+
+const fixture = (name: string) => Deno.readFile(new URL(`./fixtures/${name}`, import.meta.url));
+
+Deno.test("certificate: PBES2 with 600,000 iterations loads in under 2s", async () => {
+  const pfx = await fixture("certificate-pbes2-600k.pfx");
+  const start = performance.now();
+  const loaded = await loadCertificate(pfx, "test");
+  const elapsed = performance.now() - start;
+  assertEquals(loaded.cnpj, "11222333000181");
+  assertEquals(loaded.certificateBase64, certificate.certificateBase64);
+  assertEquals(loaded.privateKeyPem, certificate.privateKeyPem);
+  assert(elapsed < 2000, `took ${elapsed.toFixed(0)}ms`);
+});
+
+Deno.test("certificate: PBES2 with default iterations loads", async () => {
+  const loaded = await loadCertificate(await fixture("certificate-pbes2.pfx"), "test");
+  assertEquals(loaded.privateKeyPem, certificate.privateKeyPem);
+});
+
+Deno.test("certificate: PBES2 wrong password is reported", async () => {
+  for (const name of ["certificate-pbes2-600k.pfx", "certificate-pbes2.pfx"]) {
+    const error = await assertRejects(
+      async () => loadCertificate(await fixture(name), "nope"),
+      CertificateError,
+    );
+    assertEquals(error.message, "Invalid certificate password");
+  }
+});
+
+Deno.test("certificate: legacy 3DES PBE still loads through node-forge", async () => {
+  const loaded = await loadCertificate(await fixture("certificate.pfx"), "test");
+  assertEquals(loaded.cnpj, "11222333000181");
+});
