@@ -5,6 +5,8 @@ import { formatDateTime } from "./datetime.ts";
 import type { Fetch } from "./transport.ts";
 import { NFE_NAMESPACE } from "./nfce/build.ts";
 
+const CANCELLATION_EVENT = "110111";
+
 /** A SEFAZ outcome the fake should answer with instead of authorizing. */
 export interface FakeRejection {
   readonly code: number;
@@ -27,6 +29,7 @@ export interface FakeSefazOptions {
 export function createFakeSefaz(options: FakeSefazOptions = {}): Fetch {
   const now = options.now ?? (() => new Date());
   const authorized = new Map<string, string>();
+  const cancelled = new Map<string, string>();
   let sequence = 0;
   const nextProtocol = () => `9${String(++sequence).padStart(14, "0")}`;
 
@@ -71,10 +74,14 @@ export function createFakeSefaz(options: FakeSefazOptions = {}): Fetch {
       case "NFeConsultaProtocolo4": {
         const accessKey = /<chNFe>(\d{44})<\/chNFe>/.exec(body)?.[1] ?? "";
         const prot = authorized.get(accessKey);
+        const cancellation = cancelled.get(accessKey);
         return respond(
           `<retConsSitNFe xmlns="${NFE_NAMESPACE}" versao="4.00"><tpAmb>${environment}</tpAmb>` +
             `<verAplic>FAKE</verAplic>` +
-            (prot
+            (prot && cancellation
+              ? `<cStat>101</cStat><xMotivo>Cancelamento de NF-e homologado</xMotivo>` +
+                `<cUF>13</cUF><chNFe>${accessKey}</chNFe>${prot}${cancellation}`
+              : prot
               ? `<cStat>100</cStat><xMotivo>Autorizado o uso da NF-e</xMotivo><cUF>13</cUF>` +
                 `<chNFe>${accessKey}</chNFe>${prot}`
               : `<cStat>217</cStat><xMotivo>Rejeicao: NF-e nao consta na base de dados da SEFAZ</xMotivo>` +
@@ -86,17 +93,29 @@ export function createFakeSefaz(options: FakeSefazOptions = {}): Fetch {
         const accessKey = /<chNFe>(\d{44})<\/chNFe>/.exec(body)?.[1] ?? "";
         const type = /<tpEvento>(\d+)<\/tpEvento>/.exec(body)?.[1] ?? "110111";
         const eventSequence = /<nSeqEvento>(\d+)<\/nSeqEvento>/.exec(body)?.[1] ?? "1";
-        return respond(
+        const lot = (result: string) =>
           `<retEnvEvento xmlns="${NFE_NAMESPACE}" versao="1.00"><idLote>1</idLote>` +
-            `<tpAmb>${environment}</tpAmb><verAplic>FAKE</verAplic><cOrgao>13</cOrgao>` +
-            `<cStat>128</cStat><xMotivo>Lote de Evento Processado</xMotivo>` +
-            `<retEvento versao="1.00"><infEvento><tpAmb>${environment}</tpAmb>` +
-            `<verAplic>FAKE</verAplic><cOrgao>13</cOrgao><cStat>135</cStat>` +
-            `<xMotivo>Evento registrado e vinculado a NF-e</xMotivo><chNFe>${accessKey}</chNFe>` +
-            `<tpEvento>${type}</tpEvento><nSeqEvento>${eventSequence}</nSeqEvento>` +
-            `<dhRegEvento>${receivedAt}</dhRegEvento><nProt>${nextProtocol()}</nProt>` +
-            `</infEvento></retEvento></retEnvEvento>`,
-        );
+          `<tpAmb>${environment}</tpAmb><verAplic>FAKE</verAplic><cOrgao>13</cOrgao>` +
+          `<cStat>128</cStat><xMotivo>Lote de Evento Processado</xMotivo>${result}</retEnvEvento>`;
+        const eventResult = (code: number, message: string, number?: string) =>
+          `<retEvento versao="1.00"><infEvento><tpAmb>${environment}</tpAmb>` +
+          `<verAplic>FAKE</verAplic><cOrgao>13</cOrgao><cStat>${code}</cStat>` +
+          `<xMotivo>${message}</xMotivo><chNFe>${accessKey}</chNFe>` +
+          `<tpEvento>${type}</tpEvento><nSeqEvento>${eventSequence}</nSeqEvento>` +
+          `<dhRegEvento>${receivedAt}</dhRegEvento>` +
+          (number ? `<nProt>${number}</nProt>` : "") + `</infEvento></retEvento>`;
+        if (type === CANCELLATION_EVENT && cancelled.has(accessKey)) {
+          return respond(lot(eventResult(573, "Rejeicao: Duplicidade de evento")));
+        }
+        const registered = eventResult(135, "Evento registrado e vinculado a NF-e", nextProtocol());
+        if (type === CANCELLATION_EVENT) {
+          const event = /<evento[\s>][\s\S]*<\/evento>/.exec(body)?.[0] ?? "";
+          cancelled.set(
+            accessKey,
+            `<procEventoNFe versao="1.00">${event}${registered}</procEventoNFe>`,
+          );
+        }
+        return respond(lot(registered));
       }
       case "NFeInutilizacao4": {
         const id = /<infInut Id="ID(\d{41})"/.exec(body)?.[1] ?? "";

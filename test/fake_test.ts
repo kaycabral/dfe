@@ -45,6 +45,37 @@ Deno.test("fake: authorizes, answers queries and cancels", async () => {
   assertEquals(cancel.status, "cancelled");
 });
 
+Deno.test("fake: a lost cancellation answer is recovered by query", async () => {
+  const sefaz = client();
+  const result = await sefaz.authorize(invoice);
+  if (result.status !== "authorized") throw new Error("not authorized");
+  const input = {
+    accessKey: result.accessKey,
+    protocol: result.protocol,
+    reason: "Cliente desistiu da compra no caixa",
+  };
+  const first = await sefaz.cancel(input);
+
+  const again = await sefaz.cancel(input);
+  assertEquals(again.status, "rejected");
+  assertEquals(again.code, 573);
+
+  const query = await sefaz.query(result.accessKey);
+  assertEquals(query.code, 101);
+  assertEquals(query.cancellation?.protocol, first.protocol);
+  assert(
+    query.cancellation?.xml.startsWith('<procEventoNFe xmlns="http://www.portalfiscal.inf.br/nfe"'),
+  );
+  assert(query.cancellation?.xml.includes("<tpEvento>110111</tpEvento>"));
+});
+
+Deno.test("fake: an authorized invoice has no cancellation", async () => {
+  const sefaz = client();
+  const result = await sefaz.authorize(invoice);
+  if (result.status !== "authorized") throw new Error("not authorized");
+  assertEquals((await sefaz.query(result.accessKey)).cancellation, undefined);
+});
+
 Deno.test("fake: unknown key is not found", async () => {
   assertEquals((await client().query("1".repeat(44))).code, 217);
 });
