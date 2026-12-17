@@ -40,7 +40,7 @@ export {
   STATES,
   UnsupportedStateError,
 } from "./src/states.ts";
-export { type Fetch, SefazHttpError } from "./src/transport.ts";
+export { describeError, type Fetch, isTransportFailure, SefazHttpError } from "./src/transport.ts";
 export {
   buildConsumerInvoice,
   buildInvoice,
@@ -55,6 +55,7 @@ export {
   type EventResult,
   type InvoiceAuthorizationResult,
   isAuthorizedCode,
+  isNumberUnavailableCode,
   NfceClient,
   type NfceClientOptions,
   NfeClient,
