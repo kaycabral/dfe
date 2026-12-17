@@ -51,3 +51,60 @@ export async function callSoap(
   if (!match) throw new SefazHttpError(response.status, body);
   return match[1];
 }
+
+const NETWORK_ERROR_NAMES = new Set([
+  "AbortError",
+  "TimeoutError",
+  "Http",
+  "ConnectionRefused",
+  "ConnectionReset",
+  "ConnectionAborted",
+  "NotConnected",
+  "TimedOut",
+  "BrokenPipe",
+  "UnexpectedEof",
+  "AddrNotAvailable",
+  "NetworkUnreachable",
+]);
+const NETWORK_TYPE_ERROR =
+  /error sending request|fetch failed|network|connection|tls|certificate|dns/i;
+const MAX_CAUSES = 5;
+
+function causes(error: unknown): unknown[] {
+  const chain: unknown[] = [];
+  let current: unknown = error;
+  while (current !== undefined && current !== null && chain.length < MAX_CAUSES) {
+    chain.push(current);
+    current = current instanceof Error ? current.cause : undefined;
+  }
+  return chain;
+}
+
+/**
+ * Whether a failure means the web service could not be reached or answered
+ * with a server error (network, TLS, timeout, HTTP 5xx), as opposed to a bug
+ * or a bad input. `fetch` reports network failures as a `TypeError`, so a
+ * `TypeError` counts only when its message or cause looks like one.
+ */
+export function isTransportFailure(error: unknown): boolean {
+  return causes(error).some((link) => {
+    if (link instanceof SefazHttpError) return link.status >= 500;
+    if (!(link instanceof Error)) return false;
+    if (NETWORK_ERROR_NAMES.has(link.name)) return true;
+    return link instanceof TypeError && NETWORK_TYPE_ERROR.test(link.message);
+  });
+}
+
+/**
+ * One line with the name and message of an error and its causes, for logs.
+ * Long digit runs (tax ids, access keys) are masked and the line is capped.
+ */
+export function describeError(error: unknown, maxLength = 600): string {
+  const line = causes(error)
+    .map((link) =>
+      link instanceof Error ? `${link.name}: ${link.message}` : `non-error: ${typeof link}`
+    )
+    .join(" <- ")
+    .replace(/\d{11,}/g, "[digits]");
+  return line.length > maxLength ? `${line.slice(0, maxLength)}...` : line;
+}

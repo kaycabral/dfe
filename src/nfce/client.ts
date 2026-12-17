@@ -388,6 +388,18 @@ export function isAuthorizedCode(code: number): boolean {
   return AUTHORIZED.has(code);
 }
 
+const NUMBER_UNAVAILABLE = new Set([206, 539]);
+
+/**
+ * Codes that mean the series and number can never be authorized for this
+ * issuer: 206 (number voided at SEFAZ) and 539 (number taken by another
+ * invoice with a different access key). Resending the same number fails
+ * forever; the issuer must move on to the next number.
+ */
+export function isNumberUnavailableCode(code: number): boolean {
+  return NUMBER_UNAVAILABLE.has(code);
+}
+
 /** 15-digit batch id; uniqueness per issuer is enough. */
 function batchId(): string {
   return String(Date.now()).padStart(15, "0").slice(-15);
