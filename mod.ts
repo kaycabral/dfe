@@ -17,6 +17,7 @@ export {
 export {
   createFakeSefaz,
   createTestCertificate,
+  type FakeRegistry,
   type FakeRejection,
   type FakeSefazOptions,
 } from "./src/fake.ts";
@@ -40,6 +41,19 @@ export {
   STATES,
   UnsupportedStateError,
 } from "./src/states.ts";
+export {
+  hasRegistryService,
+  lookupRegistry,
+  parseRegistryResponse,
+  REGISTRY_STATES,
+  type RegistryAddress,
+  type RegistryEntry,
+  type RegistryLookupOptions,
+  type RegistryQuery,
+  registryRequest,
+  type RegistryResult,
+  registryServiceUrl,
+} from "./src/registry.ts";
 export { describeError, type Fetch, isTransportFailure, SefazHttpError } from "./src/transport.ts";
 export {
   buildConsumerInvoice,
