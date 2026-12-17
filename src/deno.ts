@@ -18,6 +18,9 @@ export function createDenoFetch(
     cert: certificate.certificatePem,
     key: certificate.privateKeyPem,
     caCerts: [...caCertificates],
+    // Sefin Nacional (NFS-e) refuses HTTP/2 ("endpoint requires HTTP/1.1"); SEFAZ speaks HTTP/1.1 too.
+    http1: true,
+    http2: false,
   });
   const fetchWithClient =
     ((input: string, init: RequestInit) => fetch(input, { ...init, client } as RequestInit)) as
