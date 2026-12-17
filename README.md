@@ -22,6 +22,9 @@ Monta, assina e transmite **NFC-e** (modelo 65), **NF-e** (modelo 55, leiaute 4.
 - Endereços da SEFAZ dos **27 estados**, NF-e e NFC-e, produção e homologação, com o autorizador de
   cada um (SEFAZ própria, SVRS ou SVAN), contingência SVC e Ambiente Nacional.
 - Validação da **Inscrição Estadual** dos 27 estados.
+- **Consulta cadastro** (`NfeConsultaCadastro`, CadConsultaCadastro4): IE, situação e regime de
+  apuração de um CNPJ, CPF ou IE na SEFAZ do estado (`lookupRegistry`), nos 14 estados que oferecem
+  o serviço (`REGISTRY_STATES`; AC, PB, RN e SC pela SVRS).
 - ICMS do Simples Nacional (CSOSN 101, 102, 103, 300, 400, 500, 900) e do regime normal (CST 00, 20,
   40, 41, 50, 60, 90), ICMS-ST retido anteriormente, CEST e PIS/COFINS com alíquota.
 - Modo de teste local: `createFakeSefaz()` e `createTestCertificate()` simulam a SEFAZ e o

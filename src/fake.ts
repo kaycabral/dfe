@@ -2,6 +2,7 @@
 import forge from "node-forge";
 import type { Certificate } from "./certificate.ts";
 import { formatDateTime } from "./datetime.ts";
+import type { RegistryEntry } from "./registry.ts";
 import type { Fetch } from "./transport.ts";
 import { NFE_NAMESPACE } from "./nfce/build.ts";
 
@@ -13,7 +14,17 @@ export interface FakeRejection {
   readonly message: string;
 }
 
+/** What the fake registry lookup answers: the registrations found, empty for none. */
+export type FakeRegistry = (
+  query: { readonly state: string; readonly document: string },
+) => readonly RegistryEntry[];
+
 export interface FakeSefazOptions {
+  /**
+   * Answers the registry lookup (CadConsultaCadastro4). By default every
+   * document has one enabled registration, "SIMPLES NACIONAL".
+   */
+  readonly registry?: FakeRegistry;
   /** Decides, per access key, whether to reject instead of authorizing. */
   readonly reject?: (accessKey: string) => FakeRejection | undefined;
   /** Clock, for deterministic tests. */
@@ -133,10 +144,51 @@ export function createFakeSefaz(options: FakeSefazOptions = {}): Fetch {
             `<nProt>${nextProtocol()}</nProt></infInut></retInutNFe>`,
         );
       }
+      case "CadConsultaCadastro4": {
+        const state = /<UF>([A-Z]{2})<\/UF>/.exec(body)?.[1] ?? "";
+        const document = /<(?:CNPJ|CPF|IE)>(\d+)<\/(?:CNPJ|CPF|IE)>/.exec(body)?.[1] ?? "";
+        const entries = (options.registry ?? defaultRegistry)({ state, document });
+        return respond(registryAnswer(state, document, receivedAt, entries));
+      }
       default:
         return Promise.resolve(new Response("Unknown service", { status: 404 }));
     }
   };
+}
+
+const defaultRegistry: FakeRegistry = ({ state, document }) => [{
+  state,
+  stateRegistration: "041234561",
+  ...(document.length === 11 ? { cpf: document } : { cnpj: document }),
+  enabled: true,
+  name: "EMPRESA DE TESTE LTDA",
+  taxRegime: "SIMPLES NACIONAL",
+}];
+
+function registryAnswer(
+  state: string,
+  document: string,
+  receivedAt: string,
+  entries: readonly RegistryEntry[],
+): string {
+  const found = entries.length === 0
+    ? `<cStat>259</cStat><xMotivo>Rejeicao: CNPJ da consulta nao cadastrado como contribuinte na UF</xMotivo>`
+    : entries.length === 1
+    ? `<cStat>111</cStat><xMotivo>Consulta cadastro com uma ocorrencia</xMotivo>`
+    : `<cStat>112</cStat><xMotivo>Consulta cadastro com mais de uma ocorrencia</xMotivo>`;
+  const field = (tag: string, value: string | undefined) =>
+    value ? `<${tag}>${value}</${tag}>` : "";
+  const cadastros = entries.map((entry) =>
+    `<infCad><IE>${entry.stateRegistration}</IE>${field("CNPJ", entry.cnpj)}` +
+    `${field("CPF", entry.cpf)}<UF>${entry.state}</UF><cSit>${entry.enabled ? 1 : 0}</cSit>` +
+    `<indCredNFe>1</indCredNFe><indCredCTe>4</indCredCTe><xNome>${entry.name}</xNome>` +
+    `${field("xFant", entry.tradeName)}${field("xRegApur", entry.taxRegime)}` +
+    `${field("CNAE", entry.activity)}${field("dIniAtiv", entry.startedAt)}` +
+    `${field("dUltSit", entry.situationSince)}${field("dBaixa", entry.closedAt)}</infCad>`
+  ).join("");
+  return `<retConsCad xmlns="${NFE_NAMESPACE}" versao="2.00"><infCons><verAplic>FAKE</verAplic>` +
+    `${found}<UF>${state}</UF>${field(document.length === 11 ? "CPF" : "CNPJ", document)}` +
+    `<dhCons>${receivedAt}</dhCons><cUF>13</cUF>${cadastros}</infCons></retConsCad>`;
 }
 
 function protocol(
