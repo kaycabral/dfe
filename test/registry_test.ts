@@ -138,3 +138,22 @@ Deno.test("registry: a rejection keeps the code and message", () => {
   );
   assertEquals(result, { code: 215, message: "Rejeicao: Falha no schema XML", entries: [] });
 });
+
+Deno.test("registry: reads a result wrapped in the operation's own element (SEFAZ-AM)", async () => {
+  const fetch: Fetch = () =>
+    Promise.resolve(
+      new Response(
+        `<?xml version='1.0' encoding='utf-8'?><soapenv:Envelope xmlns:soapenv="http://www.w3.org/2003/05/soap-envelope"><soapenv:Body><consultaCadastro2Result xmlns="http://www.portalfiscal.inf.br/nfe/wsdl/CadConsultaCadastro2"><retConsCad xmlns="http://www.portalfiscal.inf.br/nfe" versao="2.00"><infCons><verAplic>AM4.00</verAplic><cStat>111</cStat><xMotivo>Consulta cadastro com uma ocorrencia</xMotivo><UF>AM</UF><CNPJ>${CNPJ}</CNPJ><dhCons>2026-12-16T22:59:08-04:00</dhCons><cUF>13</cUF><infCad><IE>123456789</IE><CNPJ>${CNPJ}</CNPJ><UF>AM</UF><cSit>1</cSit><indCredNFe>4</indCredNFe><indCredCTe>4</indCredCTe><xNome>EMPRESA TESTE</xNome><CNAE>4530703</CNAE><dIniAtiv>2022-01-20</dIniAtiv><ender/></infCad></infCons></retConsCad></consultaCadastro2Result></soapenv:Body></soapenv:Envelope>`,
+      ),
+    );
+  const result = await lookupRegistry({ cnpj: CNPJ }, {
+    state: "AM",
+    environment: "homologation",
+    fetch,
+  });
+  assertEquals(result.code, 111);
+  assertEquals(result.entries.map((entry) => [entry.stateRegistration, entry.enabled]), [[
+    "123456789",
+    true,
+  ]]);
+});

@@ -47,9 +47,10 @@ export async function callSoap(
   const body = await response.text();
   if (!response.ok) throw new SefazHttpError(response.status, body);
 
-  const match = /<(?:[\w-]+:)?nfeResultMsg[^>]*>([\s\S]*)<\/(?:[\w-]+:)?nfeResultMsg>/.exec(body);
+  const match = /<(?:[\w-]+:)?(nfeResultMsg|\w+Result)(?:\s[^>]*)?>([\s\S]*)<\/(?:[\w-]+:)?\1>/
+    .exec(body);
   if (!match) throw new SefazHttpError(response.status, body);
-  return match[1];
+  return match[2];
 }
 
 const NETWORK_ERROR_NAMES = new Set([
