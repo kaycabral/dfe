@@ -146,9 +146,9 @@ td{vertical-align:top;padding:0 1px}
 .head h1{text-align:left}
 .logo{width:16mm;height:16mm;object-fit:contain;filter:grayscale(1)}
 .in{border-top:0;padding-top:0}
-.promo{text-align:center}
-.promo .brand{margin-top:1.2mm}
-.pqr{display:flex;justify-content:center;margin-bottom:1mm}
+.promo{display:flex;justify-content:center;align-items:center;gap:2.5mm}
+.promo p{text-align:left}
+.promo .brand{justify-content:flex-start;margin-top:1mm}
 .pqr svg{width:13mm;height:13mm;display:block}
 footer{border-top:1px dashed #000;padding:1.8mm 0 0;font-size:10px}
 footer .brand,footer>p{display:flex;justify-content:center;align-items:baseline;gap:1.5mm;white-space:nowrap;line-height:1}
