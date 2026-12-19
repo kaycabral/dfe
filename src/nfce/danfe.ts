@@ -21,12 +21,45 @@ export const PAYMENT_LABELS: Readonly<Record<string, string>> = {
   "99": "Outros",
 };
 
+export type DanfeLogo = {
+  /** A `data:image/...` URI: the DANFE is self-contained. */
+  readonly src: string;
+  readonly alt: string;
+  /** Printed height in millimeters. */
+  readonly height: number;
+  /** Where the logo's text baseline sits, as a fraction of its height from the top. Defaults to the bottom. */
+  readonly baseline?: number;
+};
+
+/** One centered line of the footer: text and logos, in order. */
+export type DanfeFooterLine = readonly (string | DanfeLogo)[];
+
+export type DanfeOptions = {
+  /** Printed after the fiscal content (e.g. the issuing software). Never part of the XML. */
+  readonly footer?: readonly DanfeFooterLine[];
+};
+
+function footerPart(part: string | DanfeLogo): string {
+  if (typeof part === "string") return `<span>${esc(part)}</span>`;
+  if (!part.src.startsWith("data:image/")) return "";
+  const below = (1 - (part.baseline ?? 1)) * part.height;
+  const shift = below > 0 ? `;position:relative;top:${below.toFixed(2)}mm` : "";
+  return `<img src="${esc(part.src)}" alt="${esc(part.alt)}" style="height:${
+    Number(part.height)
+  }mm${shift}">`;
+}
+
+function footerHtml(lines: readonly DanfeFooterLine[] = []): string {
+  const rows = lines.map((line) => line.map(footerPart).join("")).filter(Boolean);
+  return rows.length ? `<footer>${rows.map((row) => `<p>${row}</p>`).join("")}</footer>` : "";
+}
+
 /**
  * Renders the DANFE NFC-e (80mm receipt) as a self-contained HTML document
  * from an authorized `nfeProc` XML. Print it from a browser or a thermal
  * printer driver; the QR Code is inline SVG.
  */
-export function renderDanfe(nfeProc: string): string {
+export function renderDanfe(nfeProc: string, options: DanfeOptions = {}): string {
   const ide = innerOf(nfeProc, "ide") ?? "";
   const emit = innerOf(nfeProc, "emit") ?? "";
   const address = innerOf(emit, "enderEmit") ?? "";
@@ -84,6 +117,9 @@ td{vertical-align:top;padding:0 1px}
 .qr{display:flex;justify-content:center;padding:2mm 0}
 .qr svg{width:38mm;height:38mm}
 .key{word-spacing:2px}
+footer{border-top:1px dashed #000;padding:1.5mm 0 0;font-size:10px}
+footer p{display:flex;justify-content:center;align-items:baseline;gap:1.5mm;white-space:nowrap;line-height:1}
+footer img{display:inline-block}
 </style></head><body>
 <section style="border-top:0">
 <h1>${esc(textOf(emit, "xFant") ?? textOf(emit, "xNome"))}</h1>
@@ -143,6 +179,7 @@ ${
       ? `<section class="c"><p>${esc(textOf(nfeProc, "infCpl"))}</p></section>`
       : ""
   }
+${footerHtml(options.footer)}
 </body></html>`;
 }
 
