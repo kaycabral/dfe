@@ -86,7 +86,12 @@ export {
   type VoidingInput,
   voidingRequest,
 } from "./src/nfce/events.ts";
-export { type DanfeLogo, type DanfeOptions, renderDanfe } from "./src/nfce/danfe.ts";
+export {
+  type DanfeLogo,
+  type DanfeOptions,
+  type DanfePromo,
+  renderDanfe,
+} from "./src/nfce/danfe.ts";
 export { renderDanfeA4 } from "./src/nfce/danfe-a4.ts";
 export {
   parseScaleLabel,
