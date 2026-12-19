@@ -32,6 +32,19 @@ Deno.test("fake: authorizes, answers queries and cancels", async () => {
   if (result.status !== "authorized") return;
   assert(result.protocol.length === 15);
   assert(renderDanfe(result.xml).includes(result.accessKey.slice(0, 4)));
+  assert(!renderDanfe(result.xml).includes("<footer"));
+  const footer = renderDanfe(result.xml, {
+    footer: [
+      ["Emitido com <Oilio>"],
+      [
+        { src: "data:image/png;base64,AA==", alt: "Oilio", height: 5 },
+        { src: "https://tracker.example/x.png", alt: "remote", height: 5 },
+      ],
+    ],
+  });
+  assert(footer.includes('<img src="data:image/png;base64,AA==" alt="Oilio" style="height:5mm">'));
+  assert(!footer.includes("tracker.example"));
+  assert(footer.includes("<span>Emitido com &lt;Oilio&gt;</span>"));
 
   const query = await sefaz.query(result.accessKey);
   assertEquals(query.code, 100);
