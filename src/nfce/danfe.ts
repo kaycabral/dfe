@@ -35,6 +35,8 @@ export type DanfeLogo = {
 export type DanfeFooterLine = readonly (string | DanfeLogo)[];
 
 export type DanfeOptions = {
+  /** The issuer's logo, printed above its name. Only `data:image/...` URIs are used. */
+  readonly logo?: { readonly src: string; readonly alt: string };
   /** Printed after the fiscal content (e.g. the issuing software). Never part of the XML. */
   readonly footer?: readonly DanfeFooterLine[];
 };
@@ -117,10 +119,19 @@ td{vertical-align:top;padding:0 1px}
 .qr{display:flex;justify-content:center;padding:2mm 0}
 .qr svg{width:38mm;height:38mm}
 .key{word-spacing:2px}
+.logo{display:flex;justify-content:center;padding-bottom:1.5mm}
+.logo img{max-height:14mm;max-width:50mm;filter:grayscale(1)}
 footer{border-top:1px dashed #000;padding:1.5mm 0 0;font-size:10px}
 footer p{display:flex;justify-content:center;align-items:baseline;gap:1.5mm;white-space:nowrap;line-height:1}
 footer img{display:inline-block}
 </style></head><body>
+${
+    options.logo?.src.startsWith("data:image/")
+      ? `<div class="logo"><img src="${esc(options.logo.src)}" alt="${
+        esc(options.logo.alt)
+      }"></div>`
+      : ""
+  }
 <section style="border-top:0">
 <h1>${esc(textOf(emit, "xFant") ?? textOf(emit, "xNome"))}</h1>
 <p class="c">${esc(textOf(emit, "xNome"))}</p>
