@@ -144,7 +144,8 @@ td{vertical-align:top;padding:0 1px}
 .head{display:flex;align-items:center;gap:2.5mm}
 .head div{flex:1;text-align:left}
 .head h1{text-align:left}
-.logo{width:16mm;height:16mm;object-fit:contain;filter:grayscale(1)}
+.head p{font-size:9.5px}
+.logo{max-width:20mm;max-height:15mm;object-fit:contain;filter:grayscale(1)}
 .in{border-top:0;padding-top:0}
 .promo{display:flex;justify-content:center;align-items:center;gap:2.5mm}
 .promo p{text-align:left}
