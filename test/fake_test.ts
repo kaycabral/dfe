@@ -44,6 +44,15 @@ Deno.test("fake: authorizes, answers queries and cancels", async () => {
   });
   assert(footer.includes('<img src="data:image/png;base64,AA==" alt="Oilio" style="height:5mm">'));
   assert(!footer.includes("tracker.example"));
+  assert(!renderDanfe(result.xml).includes('class="logo"'));
+  assert(
+    renderDanfe(result.xml, { logo: { src: "data:image/webp;base64,AA==", alt: "Loja" } })
+      .includes('<div class="logo"><img src="data:image/webp;base64,AA==" alt="Loja"></div>'),
+  );
+  assert(
+    !renderDanfe(result.xml, { logo: { src: "https://tracker.example/l.png", alt: "x" } })
+      .includes("tracker.example"),
+  );
   assert(footer.includes("<span>Emitido com &lt;Oilio&gt;</span>"));
 
   const query = await sefaz.query(result.accessKey);
