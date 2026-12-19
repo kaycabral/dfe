@@ -4,7 +4,7 @@ import forge from "node-forge";
 import { isValidAccessKey } from "../src/access-key.ts";
 import { buildConsumerInvoice, NFE_NAMESPACE } from "../src/nfce/build.ts";
 import { attachProtocol, isAuthorizedCode, NfceClient } from "../src/nfce/client.ts";
-import { renderDanfe } from "../src/nfce/danfe.ts";
+import { brl, renderDanfe } from "../src/nfce/danfe.ts";
 import { base64, sha1, utf8 } from "../src/signature.ts";
 import type { Fetch } from "../src/transport.ts";
 import { innerOf, textOf } from "../src/xml.ts";
@@ -219,3 +219,38 @@ function spki(pem: string): Uint8Array<ArrayBuffer> {
   const der = forge.asn1.toDer(forge.pki.publicKeyToAsn1(cert.publicKey)).getBytes();
   return Uint8Array.from(der, (c: string) => c.charCodeAt(0));
 }
+
+Deno.test("danfe: thousands separator with dot", () => {
+  assertEquals(brl("1316.25"), "1.316,25");
+  assertEquals(brl("1234567.5"), "1.234.567,50");
+  assertEquals(brl("0.07"), "0,07");
+  assertEquals(brl(undefined), "0,00");
+});
+
+Deno.test("danfe: split payment, change and informative taxes (manual 6.1)", () => {
+  const xml = `<nfeProc><NFe><infNFe Id="NFe${"1".repeat(44)}"><ide><tpAmb>1</tpAmb>` +
+    `<tpEmis>1</tpEmis><nNF>7</nNF><serie>1</serie></ide><emit><CNPJ>11222333000181</CNPJ>` +
+    `<xNome>Loja</xNome></emit><total><ICMSTot><vProd>1316.25</vProd><vNF>1316.25</vNF>` +
+    `</ICMSTot><IBSCBSTot><gIBS><vIBS>1.32</vIBS></gIBS><gCBS><vCBS>11.85</vCBS></gCBS>` +
+    `</IBSCBSTot><vNFTot>1329.42</vNFTot></total><pag><detPag><tPag>17</tPag><vPag>1000.00</vPag>` +
+    `</detPag><detPag><tPag>01</tPag><vPag>350.00</vPag></detPag><vTroco>20.58</vTroco></pag>` +
+    `</infNFe></NFe></nfeProc>`;
+  const html = renderDanfe(xml);
+  assertMatch(html, /Valor a pagar R\$<\/td><td class="r">1\.329,42/);
+  assertMatch(html, /PIX<\/td><td class="r">1\.000,00/);
+  assertMatch(html, /Dinheiro<\/td><td class="r">350,00/);
+  assertMatch(html, /Troco R\$<\/td><td class="r">20,58/);
+  assertMatch(html, /TRIBUTOS MERAMENTE INFORMATIVOS/);
+  assertMatch(html, /IBS R\$<\/td><td class="r">1,32/);
+  assertMatch(html, /CBS R\$<\/td><td class="r">11,85/);
+  assert(!html.includes("IS R$"));
+  assert(html.includes("min-width:56mm") && html.includes("padding:2mm"));
+});
+
+Deno.test("danfe: no informative block without IBS, CBS or IS values", () => {
+  const html = renderDanfe(
+    `<nfeProc><total><ICMSTot><vNF>10.00</vNF></ICMSTot></total></nfeProc>`,
+  );
+  assert(!html.includes("MERAMENTE INFORMATIVOS"));
+  assertMatch(html, /Valor a pagar R\$<\/td><td class="r">10,00/);
+});

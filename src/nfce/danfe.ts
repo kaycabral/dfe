@@ -75,7 +75,7 @@ function brandHtml(
 }
 
 /**
- * Renders the DANFE NFC-e (80mm receipt) as a self-contained HTML document
+ * Renders the DANFE NFC-e (58mm or 80mm receipt, manual v6.1) as a self-contained HTML document
  * from an authorized `nfeProc` XML. Print it from a browser or a thermal
  * printer driver; the QR Code is inline SVG.
  */
@@ -111,16 +111,20 @@ export function renderDanfe(nfeProc: string, options: DanfeOptions = {}): string
   const reform = innerOf(nfeProc, "IBSCBSTot");
   const ibs = reform && textOf(innerOf(reform, "gIBS") ?? "", "vIBS");
   const cbs = reform && textOf(innerOf(reform, "gCBS") ?? "", "vCBS");
+  const selective = textOf(innerOf(nfeProc, "ISTot") ?? "", "vIS");
+  const informative = [
+    ["IBS", ibs],
+    ["CBS", cbs],
+    ["IS", selective],
+  ].filter(([, value]) => value && Number(value) > 0)
+    .map(([label, value]) => `<tr><td>${label} R$</td><td class="r">${brl(value ?? "")}</td></tr>`);
   const totalTaxes = textOf(total, "vTotTrib");
-  const taxRows = [
-    totalTaxes && Number(totalTaxes) > 0
-      ? `<tr><td>Tributos totais incidentes (Lei 12.741/2012) R$</td><td class="r">${
-        brl(totalTaxes)
-      }</td></tr>`
-      : "",
-    ibs ? `<tr><td>IBS R$</td><td class="r">${brl(ibs)}</td></tr>` : "",
-    cbs ? `<tr><td>CBS R$</td><td class="r">${brl(cbs)}</td></tr>` : "",
-  ].filter(Boolean);
+  const taxRows = totalTaxes && Number(totalTaxes) > 0
+    ? `<section><table><tr><td>Tributos totais incidentes (Lei 12.741/2012) R$</td><td class="r">${
+      brl(totalTaxes)
+    }</td></tr></table></section>`
+    : "";
+  const amountDue = textOf(nfeProc, "vNFTot") ?? textOf(total, "vNF");
   const change = textOf(nfeProc, "vTroco");
   const discount = Number(textOf(total, "vDesc") ?? 0);
   const buyerId = dest && (textOf(dest, "CPF") ?? textOf(dest, "CNPJ"));
@@ -128,15 +132,16 @@ export function renderDanfe(nfeProc: string, options: DanfeOptions = {}): string
   return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">
 <title>NFC-e ${esc(textOf(ide, "nNF"))}</title>
 <style>
-@page{size:80mm auto;margin:0}
+@page{margin:0}
 *{box-sizing:border-box}
-body{width:80mm;margin:0;padding:2mm 3mm;font:11px/1.25 Arial,Helvetica,sans-serif;font-variant-numeric:tabular-nums;color:#000}
+body{width:100%;max-width:80mm;min-width:56mm;margin:0;padding:2mm 3mm;font:11px/1.25 Arial,Helvetica,sans-serif;font-variant-numeric:tabular-nums;color:#000}
 h1,h2{font-size:11px;margin:0;text-align:center}
 p{margin:0}
 .c{text-align:center}.r{text-align:right}.b{font-weight:bold}
 section{border-top:1px dashed #000;padding:1.8mm 0}
 table{width:100%;border-collapse:collapse}
-td{vertical-align:top;padding:0 1px}
+td{vertical-align:top;padding:0 1px;overflow-wrap:anywhere}
+@media (max-width:62mm){body{font-size:9.5px;padding:2mm}.pay td{font-size:12px}.qr svg{width:25mm;height:25mm}}
 .qr{display:flex;justify-content:center;padding:1mm 0 0}
 .qr svg{width:30mm;height:30mm}
 .pay td{font-size:14px;padding-top:0.5mm}
@@ -180,12 +185,19 @@ ${items.join("\n")}
 <tr><td>Qtde. total de itens</td><td class="r">${items.length}</td></tr>
 <tr><td>Valor total R$</td><td class="r">${brl(textOf(total, "vProd"))}</td></tr>
 ${discount > 0 ? `<tr><td>Desconto R$</td><td class="r">${brl(String(discount))}</td></tr>` : ""}
-<tr class="b pay"><td>Valor a pagar R$</td><td class="r">${brl(textOf(total, "vNF"))}</td></tr>
+<tr class="b pay"><td>Valor a pagar R$</td><td class="r">${brl(amountDue)}</td></tr>
 <tr class="b"><td>FORMA PAGAMENTO</td><td class="r">VALOR PAGO R$</td></tr>
 ${payments.join("\n")}
 ${change ? `<tr><td>Troco R$</td><td class="r">${brl(change)}</td></tr>` : ""}
 </table></section>
-${taxRows.length ? `<section><table>${taxRows.join("\n")}</table></section>` : ""}
+${
+    informative.length
+      ? `<section><h2>TRIBUTOS MERAMENTE INFORMATIVOS</h2><table>${
+        informative.join("\n")
+      }</table></section>`
+      : ""
+  }
+${taxRows}
 <section class="c">
 <p class="b">Consulte pela Chave de Acesso em</p>
 <p>${esc(textOf(nfeProc, "urlChave"))}</p>
@@ -242,10 +254,11 @@ export function esc(value: string | undefined): string {
 }
 
 export function brl(value: string | undefined): string {
-  return Number(value ?? 0).toLocaleString("pt-BR", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+  const cents = Math.round(Number(value ?? 0) * 100);
+  const sign = cents < 0 ? "-" : "";
+  const abs = Math.abs(cents);
+  const units = String(Math.floor(abs / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return `${sign}${units},${String(abs % 100).padStart(2, "0")}`;
 }
 
 export function quantity(value: string | undefined): string {
