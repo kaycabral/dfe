@@ -100,6 +100,7 @@ percentuais com até 4 casas.
 | Reforma tributária (IBS/CBS, NT 2025.002 e 2026.005, cClassTrib) | ✅           |
 | Pesáveis (etiqueta de balança) e unidade tributável              | ✅           |
 | NFS-e Padrão Nacional: DPS 1.02, emissão, cancelamento, IBS/CBS  | ✅           |
+| NFS-e: parâmetros municipais do ADN (convênio, alíquotas de ISS) | ✅           |
 | Endereços dos 27 estados (NF-e e NFC-e)                          | ✅           |
 | Inscrição Estadual dos 27 estados                                | ✅           |
 | ICMS Simples e regime normal, ST retida, PIS/COFINS              | ✅           |

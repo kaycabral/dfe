@@ -134,3 +134,11 @@ export {
   type NfseIssueResult,
   type NfseMessage,
 } from "./src/nfse/client.ts";
+export {
+  type MunicipalAgreement,
+  type MunicipalRate,
+  type MunicipalService,
+  NfseParametersClient,
+  NfseParametersError,
+  type NfseParametersOptions,
+} from "./src/nfse/parameters.ts";
