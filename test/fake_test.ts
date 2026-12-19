@@ -45,9 +45,22 @@ Deno.test("fake: authorizes, answers queries and cancels", async () => {
   assert(footer.includes('<img src="data:image/png;base64,AA==" alt="Oilio" style="height:5mm">'));
   assert(!footer.includes("tracker.example"));
   assert(!renderDanfe(result.xml).includes('class="logo"'));
+  assert(!renderDanfe(result.xml).includes('class="promo"'));
+  const promo = renderDanfe(result.xml, {
+    promo: {
+      url: "https://oilio.com.br/n",
+      lines: ["Gerencie <sua> loja", "Teste grátis"],
+    },
+  });
+  assert(promo.includes('<p class="b">Gerencie &lt;sua&gt; loja</p><p>Teste grátis</p>'));
+  assert(promo.indexOf('class="promo"') > promo.indexOf("Consulte pela Chave"));
+  assert(
+    !renderDanfe(result.xml, { promo: { url: "javascript:alert(1)", lines: ["x"] } })
+      .includes('class="promo"'),
+  );
   assert(
     renderDanfe(result.xml, { logo: { src: "data:image/webp;base64,AA==", alt: "Loja" } })
-      .includes('<div class="logo"><img src="data:image/webp;base64,AA==" alt="Loja"></div>'),
+      .includes('<img class="logo" src="data:image/webp;base64,AA==" alt="Loja">'),
   );
   assert(
     !renderDanfe(result.xml, { logo: { src: "https://tracker.example/l.png", alt: "x" } })
