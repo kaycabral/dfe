@@ -8,6 +8,9 @@ import type { Fetch } from "./transport.ts";
  * the given CA certificates (PEM) on top of the system roots. SEFAZ servers
  * use the ICP-Brasil chain, which is not in the default trust store.
  *
+ * SEFAZ web services speak HTTP/1.1 only (the Ambiente Nacional refuses
+ * an HTTP/2 stream), so the client never negotiates HTTP/2.
+ *
  * Works on Deno and on Supabase Edge Functions.
  */
 export function createDenoFetch(
@@ -18,6 +21,8 @@ export function createDenoFetch(
     cert: certificate.certificatePem,
     key: certificate.privateKeyPem,
     caCerts: [...caCertificates],
+    http1: true,
+    http2: false,
   });
   const fetchWithClient =
     ((input: string, init: RequestInit) => fetch(input, { ...init, client } as RequestInit)) as
