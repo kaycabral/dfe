@@ -277,3 +277,15 @@ Deno.test("fake: blocked distribution answers 656", async () => {
   assertEquals(result.code, 656);
   assert(isDistributionDrained(result));
 });
+
+Deno.test("fake: keys manifested before rebuild the same feed", async () => {
+  const distribution = new DistributionClient({
+    environment: "homologation",
+    fetch: createFakeSefaz({ inbound: [inbound], manifested: [KEY] }),
+    state: "AM",
+    cnpj: RECIPIENT,
+  });
+  const result = await distribution.byNsu(0);
+  assertEquals(result.documents.map((doc) => doc.kind), ["summary", "full"]);
+  assertEquals(result.maxNsu, "000000000000002");
+});
