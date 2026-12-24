@@ -206,7 +206,7 @@ export async function buildDps(
       : null,
     el(
       "prest",
-      ...partyChildren(provider),
+      ...partyChildren({ ...provider, name: undefined, address: undefined }),
       el(
         "regTrib",
         el("opSimpNac", provider.simples),

@@ -19,6 +19,25 @@ Deno.test("nfse: DPS id and layout", async () => {
   assertStringIncludes(dps.xml, "<Signature");
 });
 
+Deno.test("nfse: the issuing provider carries no name or address (E0121)", async () => {
+  const dps = await buildDps({
+    ...haircut,
+    provider: {
+      ...haircut.provider,
+      name: "Barbearia Exemplo",
+      address: {
+        cityCode: "1302603",
+        zipCode: "69000000",
+        street: "Rua A",
+        number: "1",
+        district: "Centro",
+      },
+    },
+  }, certificate);
+  assertStringIncludes(dps.xml, "<prest><CNPJ>11222333000181</CNPJ><IM>123456</IM><regTrib>");
+  assertStringIncludes(dps.xml, "<toma><CPF>12345678909</CPF><xNome>Cliente da Silva</xNome>");
+});
+
 Deno.test("nfse: IBS/CBS group for regular companies", async () => {
   const dps = await buildDps(reformHaircut, certificate);
   assertStringIncludes(
@@ -109,6 +128,7 @@ Deno.test("nfse client: issues, recovers and cancels", async () => {
   const server = sefin(async (url, body) => {
     if (url.endsWith("/nfse")) {
       const dps = await gunzipBase64(body.dpsXmlGZipB64);
+      assertStringIncludes(dps, '<?xml version="1.0" encoding="UTF-8"?><DPS ');
       return Response.json({
         chaveAcesso: ACCESS_KEY,
         idDps: /Id="(DPS\d+)"/.exec(dps)?.[1],
@@ -118,6 +138,7 @@ Deno.test("nfse client: issues, recovers and cancels", async () => {
     }
     if (url.endsWith("/eventos")) {
       const request = await gunzipBase64(body.pedidoRegistroEventoXmlGZipB64);
+      assertStringIncludes(request, '<?xml version="1.0" encoding="UTF-8"?><pedRegEvento ');
       return Response.json({ eventoXmlGZipB64: await gzipBase64(`<evento>${request}</evento>`) });
     }
     return Response.json({ chaveAcesso: ACCESS_KEY });
