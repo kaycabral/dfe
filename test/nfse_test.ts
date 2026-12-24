@@ -19,6 +19,25 @@ Deno.test("nfse: DPS id and layout", async () => {
   assertStringIncludes(dps.xml, "<Signature");
 });
 
+Deno.test("nfse: the issuing provider carries no name or address (E0121)", async () => {
+  const dps = await buildDps({
+    ...haircut,
+    provider: {
+      ...haircut.provider,
+      name: "Barbearia Exemplo",
+      address: {
+        cityCode: "1302603",
+        zipCode: "69000000",
+        street: "Rua A",
+        number: "1",
+        district: "Centro",
+      },
+    },
+  }, certificate);
+  assertStringIncludes(dps.xml, "<prest><CNPJ>11222333000181</CNPJ><IM>123456</IM><regTrib>");
+  assertStringIncludes(dps.xml, "<toma><CPF>12345678909</CPF><xNome>Cliente da Silva</xNome>");
+});
+
 Deno.test("nfse: IBS/CBS group for regular companies", async () => {
   const dps = await buildDps(reformHaircut, certificate);
   assertStringIncludes(
