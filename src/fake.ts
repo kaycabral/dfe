@@ -36,6 +36,12 @@ export interface FakeSefazOptions {
    * recipient registers a manifestation for the key.
    */
   readonly inbound?: readonly FakeInboundInvoice[];
+  /**
+   * Access keys whose manifestation was registered before this fake was
+   * created, in order: their full `nfeProc` follows the summaries in the feed.
+   * Lets a stateless caller rebuild the same feed on every request.
+   */
+  readonly manifested?: readonly string[];
   /** Answer every distribution query with cStat 656 (consumo indevido). */
   readonly distributionBlocked?: boolean;
 }
@@ -128,6 +134,17 @@ export function createFakeSefaz(options: FakeSefazOptions = {}): Fetch {
         nsu: feed.length + 1,
         schema: "resNFe_v1.01.xsd",
         xml: fakeSummary(invoice, environment),
+      });
+    }
+    for (const accessKey of options.manifested ?? []) {
+      const invoice = options.inbound?.find((candidate) => candidate.accessKey === accessKey);
+      if (!invoice || manifested.has(accessKey)) continue;
+      manifested.add(accessKey);
+      manifested.add(`210210:${accessKey}`);
+      feed.push({
+        nsu: feed.length + 1,
+        schema: "procNFe_v4.00.xsd",
+        xml: fakeFull(invoice, environment),
       });
     }
   };
