@@ -58,6 +58,13 @@ export interface NfseClientOptions {
   readonly timeoutMs?: number;
 }
 
+const XML_DECLARATION = '<?xml version="1.0" encoding="UTF-8"?>';
+
+/** The Sefin rejects a document without the UTF-8 declaration (E1229). */
+export function withXmlDeclaration(xml: string): string {
+  return xml.startsWith("<?xml") ? xml : `${XML_DECLARATION}${xml}`;
+}
+
 export async function gzipBase64(text: string): Promise<string> {
   const stream = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
   const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
@@ -118,7 +125,7 @@ export class NfseClient {
       this.#options.certificate,
     );
     const response = await this.#request("POST", "/nfse", {
-      dpsXmlGZipB64: await gzipBase64(dps.xml),
+      dpsXmlGZipB64: await gzipBase64(withXmlDeclaration(dps.xml)),
     });
     const json = await response.json().catch(() => ({}));
     if (response.ok && json.nfseXmlGZipB64) {
@@ -169,7 +176,7 @@ export class NfseClient {
       software: this.#options.software,
     });
     const response = await this.#request("POST", `/nfse/${accessKey}/eventos`, {
-      pedidoRegistroEventoXmlGZipB64: await gzipBase64(request),
+      pedidoRegistroEventoXmlGZipB64: await gzipBase64(withXmlDeclaration(request)),
     });
     const json = await response.json().catch(() => ({}));
     if (response.ok && json.eventoXmlGZipB64) {

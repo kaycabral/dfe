@@ -109,6 +109,7 @@ Deno.test("nfse client: issues, recovers and cancels", async () => {
   const server = sefin(async (url, body) => {
     if (url.endsWith("/nfse")) {
       const dps = await gunzipBase64(body.dpsXmlGZipB64);
+      assertStringIncludes(dps, '<?xml version="1.0" encoding="UTF-8"?><DPS ');
       return Response.json({
         chaveAcesso: ACCESS_KEY,
         idDps: /Id="(DPS\d+)"/.exec(dps)?.[1],
@@ -118,6 +119,7 @@ Deno.test("nfse client: issues, recovers and cancels", async () => {
     }
     if (url.endsWith("/eventos")) {
       const request = await gunzipBase64(body.pedidoRegistroEventoXmlGZipB64);
+      assertStringIncludes(request, '<?xml version="1.0" encoding="UTF-8"?><pedRegEvento ');
       return Response.json({ eventoXmlGZipB64: await gzipBase64(`<evento>${request}</evento>`) });
     }
     return Response.json({ chaveAcesso: ACCESS_KEY });
