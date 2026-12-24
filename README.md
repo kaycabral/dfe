@@ -17,6 +17,12 @@ Monta, assina e transmite **NFC-e** (modelo 65), **NF-e** (modelo 55, leiaute 4.
 - QR Code v3 (padrão) e v2 (com CSC).
 - Cliente SEFAZ: status do serviço, autorização síncrona, consulta de protocolo e cancelamento
   (evento 110111). Devolve o `nfeProc` / `procEventoNFe` que precisam ser guardados.
+- **Notas de compra**: distribuição de DF-e do Ambiente Nacional (`DistributionClient`, `distDFeInt`
+  1.01, por NSU ou por chave) com os `docZip` já descompactados e tipados (`resNFe`, `nfeProc` com
+  itens, `resEvento`, `procEventoNFe`), e manifestação do destinatário (`ManifestationClient`,
+  Ciência da Operação 210210 e demais, até 20 chaves por lote). Respeite a espera de 1 hora depois
+  de cStat 137 ou de `ultNSU == maxNSU` (`isDistributionDrained`); consulta em excesso devolve 656 e
+  bloqueia o CNPJ por 1 hora.
 - DANFE NFC-e (80mm) em HTML para impressão, com QR Code em SVG.
 - Certificado A1 (`.pfx`) carregado da memória; raízes ICP-Brasil embutidas.
 - Endereços da SEFAZ dos **27 estados**, NF-e e NFC-e, produção e homologação, com o autorizador de
