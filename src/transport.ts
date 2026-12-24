@@ -14,6 +14,11 @@ export interface SoapOperation {
   readonly service: string;
   /** Operation name, e.g. "nfeAutorizacaoLote". */
   readonly operation: string;
+  /**
+   * Element that wraps `nfeDadosMsg` in the SOAP body, for services whose WSDL
+   * uses the document/literal wrapped style (e.g. "nfeDistDFeInteresse").
+   */
+  readonly wrapper?: string;
 }
 
 export class SefazHttpError extends Error {
@@ -27,14 +32,16 @@ export class SefazHttpError extends Error {
 export async function callSoap(
   fetch: Fetch,
   url: string,
-  { service, operation }: SoapOperation,
+  { service, operation, wrapper }: SoapOperation,
   payload: string,
   timeoutMs = 30_000,
 ): Promise<string> {
   const namespace = `${WSDL_BASE}/${service}`;
+  const message = wrapper
+    ? `<${wrapper} xmlns="${namespace}"><nfeDadosMsg>${payload}</nfeDadosMsg></${wrapper}>`
+    : `<nfeDadosMsg xmlns="${namespace}">${payload}</nfeDadosMsg>`;
   const envelope = `<soap12:Envelope xmlns:soap12="${SOAP_NAMESPACE}">` +
-    `<soap12:Body><nfeDadosMsg xmlns="${namespace}">${payload}</nfeDadosMsg>` +
-    `</soap12:Body></soap12:Envelope>`;
+    `<soap12:Body>${message}</soap12:Body></soap12:Envelope>`;
 
   const response = await fetch(url, {
     method: "POST",

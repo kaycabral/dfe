@@ -5,6 +5,7 @@ import { formatDateTime } from "./datetime.ts";
 import type { RegistryEntry } from "./registry.ts";
 import type { Fetch } from "./transport.ts";
 import { NFE_NAMESPACE } from "./nfce/build.ts";
+import { gzipBase64 } from "./nfse/client.ts";
 
 const CANCELLATION_EVENT = "110111";
 
@@ -29,6 +30,80 @@ export interface FakeSefazOptions {
   readonly reject?: (accessKey: string) => FakeRejection | undefined;
   /** Clock, for deterministic tests. */
   readonly now?: () => Date;
+  /**
+   * NF-e addressed to the interested party, served by the distribution
+   * service: a summary (`resNFe`) at first and the full `nfeProc` once the
+   * recipient registers a manifestation for the key.
+   */
+  readonly inbound?: readonly FakeInboundInvoice[];
+  /** Answer every distribution query with cStat 656 (consumo indevido). */
+  readonly distributionBlocked?: boolean;
+}
+
+/** An NF-e the fake distribution service delivers to the recipient. */
+export interface FakeInboundInvoice {
+  readonly accessKey: string;
+  readonly issuerCnpj: string;
+  readonly issuerName: string;
+  readonly recipientCnpj: string;
+  readonly issuedAt: string;
+  readonly items: readonly {
+    readonly code: string;
+    readonly description: string;
+    readonly gtin?: string;
+    readonly ncm: string;
+    readonly cest?: string;
+    readonly cfop: string;
+    readonly unit: string;
+    readonly quantity: number;
+    readonly unitPriceCents: number;
+  }[];
+}
+
+function money(centsValue: number): string {
+  return (centsValue / 100).toFixed(2);
+}
+
+function invoiceTotal(invoice: FakeInboundInvoice): number {
+  return invoice.items.reduce(
+    (total, item) => total + Math.round(item.quantity * item.unitPriceCents),
+    0,
+  );
+}
+
+function fakeSummary(invoice: FakeInboundInvoice, environment: string): string {
+  return `<resNFe xmlns="${NFE_NAMESPACE}" versao="1.01"><chNFe>${invoice.accessKey}</chNFe>` +
+    `<CNPJ>${invoice.issuerCnpj}</CNPJ><xNome>${invoice.issuerName}</xNome><IE>041234561</IE>` +
+    `<dhEmi>${invoice.issuedAt}</dhEmi><tpNF>1</tpNF><vNF>${money(invoiceTotal(invoice))}</vNF>` +
+    `<digVal>ZmFrZQ==</digVal><dhRecbto>${invoice.issuedAt}</dhRecbto>` +
+    `<nProt>${environment}${invoice.accessKey.slice(-14)}</nProt><cSitNFe>1</cSitNFe></resNFe>`;
+}
+
+function fakeFull(invoice: FakeInboundInvoice, environment: string): string {
+  const items = invoice.items.map((item, index) =>
+    `<det nItem="${index + 1}"><prod><cProd>${item.code}</cProd>` +
+    `<cEAN>${item.gtin ?? "SEM GTIN"}</cEAN><xProd>${item.description}</xProd>` +
+    `<NCM>${item.ncm}</NCM>${item.cest ? `<CEST>${item.cest}</CEST>` : ""}` +
+    `<CFOP>${item.cfop}</CFOP><uCom>${item.unit}</uCom>` +
+    `<qCom>${item.quantity.toFixed(4)}</qCom><vUnCom>${
+      (item.unitPriceCents / 100).toFixed(10)
+    }</vUnCom><vProd>${money(Math.round(item.quantity * item.unitPriceCents))}</vProd>` +
+    `<cEANTrib>${item.gtin ?? "SEM GTIN"}</cEANTrib><uTrib>${item.unit}</uTrib>` +
+    `<qTrib>${item.quantity.toFixed(4)}</qTrib><vUnTrib>${
+      (item.unitPriceCents / 100).toFixed(10)
+    }</vUnTrib><indTot>1</indTot></prod></det>`
+  ).join("");
+  return `<nfeProc xmlns="${NFE_NAMESPACE}" versao="4.00"><NFe><infNFe Id="NFe${invoice.accessKey}" ` +
+    `versao="4.00"><ide><cUF>${invoice.accessKey.slice(0, 2)}</cUF><mod>55</mod>` +
+    `<dhEmi>${invoice.issuedAt}</dhEmi><tpNF>1</tpNF><tpAmb>${environment}</tpAmb></ide>` +
+    `<emit><CNPJ>${invoice.issuerCnpj}</CNPJ><xNome>${invoice.issuerName}</xNome></emit>` +
+    `<dest><CNPJ>${invoice.recipientCnpj}</CNPJ></dest>${items}<total><ICMSTot>` +
+    `<vProd>${money(invoiceTotal(invoice))}</vProd><vNF>${
+      money(invoiceTotal(invoice))
+    }</vNF></ICMSTot></total></infNFe></NFe><protNFe versao="4.00"><infProt>` +
+    `<tpAmb>${environment}</tpAmb><chNFe>${invoice.accessKey}</chNFe>` +
+    `<nProt>${environment}${invoice.accessKey.slice(-14)}</nProt><cStat>100</cStat>` +
+    `<xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe></nfeProc>`;
 }
 
 /**
@@ -42,6 +117,20 @@ export function createFakeSefaz(options: FakeSefazOptions = {}): Fetch {
   const authorized = new Map<string, string>();
   const cancelled = new Map<string, string>();
   let sequence = 0;
+  const feed: { nsu: number; schema: string; xml: string }[] = [];
+  const manifested = new Set<string>();
+  let feedEnvironment: string | undefined;
+  const fillFeed = (environment: string) => {
+    if (feedEnvironment) return;
+    feedEnvironment = environment;
+    for (const invoice of options.inbound ?? []) {
+      feed.push({
+        nsu: feed.length + 1,
+        schema: "resNFe_v1.01.xsd",
+        xml: fakeSummary(invoice, environment),
+      });
+    }
+  };
   const nextProtocol = () => `9${String(++sequence).padStart(14, "0")}`;
 
   return (_url, init) => {
@@ -100,7 +189,15 @@ export function createFakeSefaz(options: FakeSefazOptions = {}): Fetch {
             `</retConsSitNFe>`,
         );
       }
+      case "NFeDistribuicaoDFe": {
+        fillFeed(environment);
+        return distribution(body, environment, receivedAt);
+      }
       case "NFeRecepcaoEvento4": {
+        if (/<cOrgao>91<\/cOrgao>/.test(body)) {
+          fillFeed(environment);
+          return manifestation(body, environment, receivedAt);
+        }
         const accessKey = /<chNFe>(\d{44})<\/chNFe>/.exec(body)?.[1] ?? "";
         const type = /<tpEvento>(\d+)<\/tpEvento>/.exec(body)?.[1] ?? "110111";
         const eventSequence = /<nSeqEvento>(\d+)<\/nSeqEvento>/.exec(body)?.[1] ?? "1";
@@ -154,6 +251,88 @@ export function createFakeSefaz(options: FakeSefazOptions = {}): Fetch {
         return Promise.resolve(new Response("Unknown service", { status: 404 }));
     }
   };
+
+  async function distribution(body: string, environment: string, receivedAt: string) {
+    const header = (code: number, message: string, last: number) =>
+      `<tpAmb>${environment}</tpAmb><verAplic>FAKE</verAplic><cStat>${code}</cStat>` +
+      `<xMotivo>${message}</xMotivo><dhResp>${receivedAt}</dhResp>` +
+      `<ultNSU>${String(last).padStart(15, "0")}</ultNSU>` +
+      `<maxNSU>${String(feed.length).padStart(15, "0")}</maxNSU>`;
+    const answer = async (code: number, message: string, last: number, docs: typeof feed) => {
+      const zips = await Promise.all(
+        docs.map(async (doc) =>
+          `<docZip NSU="${
+            String(doc.nsu).padStart(15, "0")
+          }" schema="${doc.schema}">${await gzipBase64(
+            doc.xml,
+          )}</docZip>`
+        ),
+      );
+      return await respond(
+        `<retDistDFeInt xmlns="${NFE_NAMESPACE}" versao="1.01">${header(code, message, last)}` +
+          (zips.length ? `<loteDistDFeInt>${zips.join("")}</loteDistDFeInt>` : "") +
+          `</retDistDFeInt>`,
+        "nfeDistDFeInteresseResult",
+      );
+    };
+    const requested = Number(/<ultNSU>(\d+)<\/ultNSU>/.exec(body)?.[1] ?? "0");
+    if (options.distributionBlocked) {
+      return await answer(656, "Rejeicao: Consumo Indevido", requested, []);
+    }
+    const accessKey = /<consChNFe><chNFe>(\d{44})<\/chNFe>/.exec(body)?.[1];
+    if (accessKey) {
+      const invoice = options.inbound?.find((candidate) => candidate.accessKey === accessKey);
+      if (!invoice) return await answer(137, "Nenhum documento localizado", 0, []);
+      const full = manifested.has(accessKey);
+      return await answer(138, "Documento localizado", 0, [{
+        nsu: 0,
+        schema: full ? "procNFe_v4.00.xsd" : "resNFe_v1.01.xsd",
+        xml: full ? fakeFull(invoice, environment) : fakeSummary(invoice, environment),
+      }]);
+    }
+    const docs = feed.filter((doc) => doc.nsu > requested).slice(0, 50);
+    if (docs.length === 0) {
+      return await answer(137, "Nenhum documento localizado", feed.length, []);
+    }
+    return await answer(138, "Documento(s) localizado(s)", docs[docs.length - 1].nsu, docs);
+  }
+
+  function manifestation(body: string, environment: string, receivedAt: string) {
+    const results = [...body.matchAll(/<evento[\s>][\s\S]*?<\/evento>/g)].map(([event]) => {
+      const accessKey = /<chNFe>(\d{44})<\/chNFe>/.exec(event)?.[1] ?? "";
+      const type = /<tpEvento>(\d+)<\/tpEvento>/.exec(event)?.[1] ?? "";
+      const author = /<CNPJ>(\d{14})<\/CNPJ>/.exec(event)?.[1] ?? "";
+      const invoice = options.inbound?.find((candidate) => candidate.accessKey === accessKey);
+      const result = (code: number, message: string, number?: string) =>
+        `<retEvento versao="1.00"><infEvento><tpAmb>${environment}</tpAmb>` +
+        `<verAplic>FAKE</verAplic><cOrgao>91</cOrgao><cStat>${code}</cStat>` +
+        `<xMotivo>${message}</xMotivo><chNFe>${accessKey}</chNFe><tpEvento>${type}</tpEvento>` +
+        `<nSeqEvento>1</nSeqEvento><CNPJDest>${author}</CNPJDest>` +
+        `<dhRegEvento>${receivedAt}</dhRegEvento>` +
+        (number ? `<nProt>${number}</nProt>` : "") + `</infEvento></retEvento>`;
+      if (!invoice) return result(217, "Rejeicao: NF-e nao consta na base de dados da SEFAZ");
+      if (manifested.has(`${type}:${accessKey}`)) {
+        return result(573, "Rejeicao: Duplicidade de evento");
+      }
+      manifested.add(`${type}:${accessKey}`);
+      if (!manifested.has(accessKey)) {
+        manifested.add(accessKey);
+        feed.push({
+          nsu: feed.length + 1,
+          schema: "procNFe_v4.00.xsd",
+          xml: fakeFull(invoice, environment),
+        });
+      }
+      return result(135, "Evento registrado e vinculado a NF-e", nextProtocol());
+    });
+    return respond(
+      `<retEnvEvento xmlns="${NFE_NAMESPACE}" versao="1.00"><idLote>1</idLote>` +
+        `<tpAmb>${environment}</tpAmb><verAplic>FAKE</verAplic><cOrgao>91</cOrgao>` +
+        `<cStat>128</cStat><xMotivo>Lote de Evento Processado</xMotivo>${
+          results.join("")
+        }</retEnvEvento>`,
+    );
+  }
 }
 
 const defaultRegistry: FakeRegistry = ({ state, document }) => [{
@@ -204,11 +383,11 @@ function protocol(
     `<cStat>${outcome.code}</cStat><xMotivo>${outcome.message}</xMotivo></infProt></protNFe>`;
 }
 
-function respond(result: string): Promise<Response> {
+function respond(result: string, wrapper = "nfeResultMsg"): Promise<Response> {
   return Promise.resolve(
     new Response(
       `<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>` +
-        `<nfeResultMsg>${result}</nfeResultMsg></soap:Body></soap:Envelope>`,
+        `<${wrapper}>${result}</${wrapper}></soap:Body></soap:Envelope>`,
       { status: 200, headers: { "Content-Type": "application/soap+xml" } },
     ),
   );
