@@ -91,6 +91,12 @@ if (result.status === "authorized") {
 }
 ```
 
+O Ambiente Nacional (distribuição DF-e, eventos AN, SVC-AN) e a Sefin Nacional da NFS-e pedem o
+certificado do cliente por renegociação TLS, que o rustls (Deno, Supabase Edge Functions) não faz.
+Para esses hosts, `createRelayFetch({ relayUrl, token, certificate })` entrega a mesma interface
+`Fetch` passando por um relay Node/OpenSSL (`POST /forward`), que recebe o certificado a cada
+chamada e devolve `{ status, headers, bodyBase64 }`.
+
 Regime normal: `icms: { cst: "00", rate: 20 }`, `pis: { cst: "01", rate: 1.65 }`. Alíquotas são
 percentuais com até 4 casas.
 
