@@ -2,6 +2,7 @@
 import forge from "node-forge";
 import type { Certificate } from "./certificate.ts";
 import { formatDateTime } from "./datetime.ts";
+import { lineTotalCents } from "./line-total.ts";
 import type { RegistryEntry } from "./registry.ts";
 import type { Fetch } from "./transport.ts";
 import { NFE_NAMESPACE } from "./nfce/build.ts";
@@ -72,7 +73,7 @@ function money(centsValue: number): string {
 
 function invoiceTotal(invoice: FakeInboundInvoice): number {
   return invoice.items.reduce(
-    (total, item) => total + Math.round(item.quantity * item.unitPriceCents),
+    (total, item) => total + lineTotalCents(item.quantity, item.unitPriceCents),
     0,
   );
 }
@@ -93,7 +94,7 @@ function fakeFull(invoice: FakeInboundInvoice, environment: string): string {
     `<CFOP>${item.cfop}</CFOP><uCom>${item.unit}</uCom>` +
     `<qCom>${item.quantity.toFixed(4)}</qCom><vUnCom>${
       (item.unitPriceCents / 100).toFixed(10)
-    }</vUnCom><vProd>${money(Math.round(item.quantity * item.unitPriceCents))}</vProd>` +
+    }</vUnCom><vProd>${money(lineTotalCents(item.quantity, item.unitPriceCents))}</vProd>` +
     `<cEANTrib>${item.gtin ?? "SEM GTIN"}</cEANTrib><uTrib>${item.unit}</uTrib>` +
     `<qTrib>${item.quantity.toFixed(4)}</qTrib><vUnTrib>${
       (item.unitPriceCents / 100).toFixed(10)
