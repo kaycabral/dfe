@@ -4,6 +4,7 @@ import { formatDateTime } from "../datetime.ts";
 import { hex, sha1, signElement } from "../signature.ts";
 import { consumerLookup, stateInfo } from "../states.ts";
 import { el, opt, serialize, textOf, type XmlElement } from "../xml.ts";
+import { lineTotalCents } from "../line-total.ts";
 import { qrCodeUrl, type QrCodeVersion } from "./qrcode.ts";
 import { assertReformRegime, ibsCbsTotal, itemIbsCbs } from "./ibs-cbs.ts";
 import {
@@ -350,7 +351,7 @@ interface LineAmounts {
 
 function lineAmounts(item: Item): LineAmounts {
   return {
-    grossCents: Math.round(item.quantity * item.unitPriceCents),
+    grossCents: lineTotalCents(item.quantity, item.unitPriceCents),
     discountCents: item.discountCents ?? 0,
   };
 }

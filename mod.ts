@@ -24,6 +24,7 @@ export {
 } from "./src/fake.ts";
 export { ICP_BRASIL_ROOT_V10, SEFAZ_CA_CERTIFICATES } from "./src/ca.ts";
 export { createDenoFetch } from "./src/deno.ts";
+export { lineTotalCents } from "./src/line-total.ts";
 export { createRelayFetch, FiscalRelayError, type RelayFetchOptions } from "./src/relay.ts";
 export {
   type ConsumerLookup,
