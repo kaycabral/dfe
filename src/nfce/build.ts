@@ -4,7 +4,7 @@ import { formatDateTime } from "../datetime.ts";
 import { hex, sha1, signElement } from "../signature.ts";
 import { consumerLookup, stateInfo } from "../states.ts";
 import { el, opt, serialize, textOf, type XmlElement } from "../xml.ts";
-import { lineTotalCents } from "../line-total.ts";
+import { commercialAmounts, lineTotalCents } from "../line-total.ts";
 import { qrCodeUrl, type QrCodeVersion } from "./qrcode.ts";
 import { assertReformRegime, ibsCbsTotal, itemIbsCbs } from "./ibs-cbs.ts";
 import {
@@ -351,7 +351,7 @@ interface LineAmounts {
 
 function lineAmounts(item: Item): LineAmounts {
   return {
-    grossCents: lineTotalCents(item.quantity, item.unitPriceCents),
+    grossCents: item.totalCents ?? lineTotalCents(item.quantity, item.unitPriceCents),
     discountCents: item.discountCents ?? 0,
   };
 }
@@ -431,8 +431,7 @@ function itemElement(
   homologationLabel: boolean,
 ): XmlElement {
   const gtin = item.gtin ?? "SEM GTIN";
-  const quantity = item.quantity.toFixed(4);
-  const unitPrice = money(item.unitPriceCents);
+  const { quantity, unitPrice } = commercialAmounts(item);
   return el(
     "det",
     { nItem: String(index + 1) },

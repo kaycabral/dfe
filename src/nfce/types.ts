@@ -185,6 +185,12 @@ export interface Item {
   /** Up to 4 decimal places. */
   readonly quantity: number;
   readonly unitPriceCents: number;
+  /**
+   * Line total (`vProd`) when the seller fixes it instead of quantity x price,
+   * e.g. the price printed on a scale label. `qCom` is then derived from it, so
+   * the document stays consistent (SEFAZ rule 629).
+   */
+  readonly totalCents?: number;
   readonly discountCents?: number;
   /**
    * Taxable unit (`uTrib`/`qTrib`) when it differs from the commercial one,
